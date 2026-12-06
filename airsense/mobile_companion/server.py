@@ -26,6 +26,7 @@ if str(AIRSENSE_ROOT) not in sys.path:
 from common.cpcb_calculator import get_cpcb_category  # noqa: E402
 from dashboard.experience_lab_data import (  # noqa: E402
     build_persona_cpcb_advisory,
+    extract_city_and_persona,
     fast_ollama_probe,
     load_experience_lab_bundle_uncached,
     rag_ask_health_advisor,
@@ -37,12 +38,25 @@ from dashboard.experience_lab_data import (  # noqa: E402
 def _compute_advisory_payload(city_slug: str, persona: str, question: str = "") -> dict[str, Any]:
     bundle = load_experience_lab_bundle_uncached()
     cities_map = bundle.get("cities", {})
-    slug = (city_slug or "").strip().lower()
-    if slug not in cities_map:
-        slug = "delhi" if "delhi" in cities_map else next(iter(cities_map.keys()))
+    fallback_slug = (city_slug or "").strip().lower()
+    if fallback_slug not in cities_map:
+        fallback_slug = "delhi" if "delhi" in cities_map else next(iter(cities_map.keys()))
 
-    city_rec = cities_map[slug]
-    offline_res = build_persona_cpcb_advisory(city_rec, persona=persona, question=question)
+    resolved_slug, resolved_persona, has_outdoor, mentions_asthma = extract_city_and_persona(
+        question=question,
+        cities_map=cities_map,
+        fallback_city=fallback_slug,
+        fallback_persona=persona,
+    )
+
+    city_rec = cities_map[resolved_slug]
+    offline_res = build_persona_cpcb_advisory(
+        city_rec,
+        persona=resolved_persona,
+        question=question,
+        has_outdoor_intent=has_outdoor,
+        mentions_asthma=mentions_asthma,
+    )
 
     ollama_up, model_name, _ = fast_ollama_probe(timeout_sec=0.5)
     if ollama_up:
@@ -53,13 +67,21 @@ def _compute_advisory_payload(city_slug: str, persona: str, question: str = "") 
         safest = offline_res["safest_window"]
         live_ctx = (
             f"City: {city_name}, CPCB AQI: {aqi_val} ({cat_name}), "
-            f"PM2.5: {pm25_val} ug/m3, Safest 2-Hour Window: {safest}."
+            f"PM2.5: {pm25_val} ug/m3, Safest 2-Hour Window: {safest}, "
+            f"Target Audience: {resolved_persona}."
         )
-        prompt_q = (
-            question.strip()
-            if (question and question.strip())
-            else f"Give concise CPCB air quality health and outdoor commute advice for a {persona} in {city_name} right now."
-        )
+        if question and question.strip():
+            prompt_q = (
+                f"Citizen group: {resolved_persona}. City: {city_name} (CPCB AQI {aqi_val}, {cat_name}, "
+                f"PM2.5 {pm25_val} ug/m3, safest 2-hour window {safest}). "
+                f"User question: \"{question.strip()}\". "
+                f"Start with a clear YES / CAUTION / NO / STAY INDOORS verdict and give 2 short practical tips for {resolved_persona} in {city_name}."
+            )
+        else:
+            prompt_q = (
+                f"Give concise CPCB air quality health and outdoor safety advice for {resolved_persona} "
+                f"in {city_name} (AQI {aqi_val}, {cat_name}, safest window {safest})."
+            )
 
         def _call_rag():
             return rag_ask_health_advisor(
@@ -73,9 +95,21 @@ def _compute_advisory_payload(city_slug: str, persona: str, question: str = "") 
         pool = ThreadPoolExecutor(max_workers=1)
         try:
             fut = pool.submit(_call_rag)
-            rag_res = fut.result(timeout=5.5)
-            if rag_res and rag_res.get("llm_called") and rag_res.get("answer"):
-                offline_res["advisory"] = rag_res["answer"]
+            rag_res = fut.result(timeout=15.0)
+            ans = (rag_res or {}).get("answer", "")
+            ans_low = ans.lower()
+            is_child_mismatch = (
+                "child" in resolved_persona.lower()
+                and not mentions_asthma
+                and ("inhaler" in ans_low or "asthma" in ans_low)
+            )
+            is_wrong_city = (
+                city_name.lower() != "delhi"
+                and "delhi" in ans_low
+                and city_name.lower() not in ans_low
+            )
+            if rag_res and rag_res.get("llm_called") and ans and not is_child_mismatch and not is_wrong_city:
+                offline_res["advisory"] = ans
                 offline_res["engine"] = f"Local Ollama RAG ({rag_res.get('model_used', model_name)})"
         except (FuturesTimeoutError, Exception):
             pass
@@ -84,7 +118,7 @@ def _compute_advisory_payload(city_slug: str, persona: str, question: str = "") 
 
     activity = record_mobile_activity(
         city=offline_res["city"],
-        persona=persona,
+        persona=resolved_persona,
         engine=offline_res["engine"],
     )
     offline_res["recorded_at"] = activity.get("time_ist")
@@ -353,6 +387,13 @@ def _render_mobile_html() -> str:
         </div>
         <span>›</span>
       </button>
+      <button type="button" class="persona-btn" data-persona="Child / Kids Safety">
+        <div>
+          <div class="p-title">🧒 Child / Kids</div>
+          <div class="p-sub">School travel, outdoor play &amp; child N95 safety</div>
+        </div>
+        <span>›</span>
+      </button>
     </div>
   </div>
 
@@ -420,6 +461,17 @@ def _render_mobile_html() -> str:
         throw new Error("HTTP " + resp.status);
       }}
       const data = await resp.json();
+      if (data.city_slug && CITIES[data.city_slug]) {{
+        sel.value = data.city_slug;
+        renderCityBanner();
+      }}
+      if (data.persona) {{
+        activePersona = data.persona;
+        document.querySelectorAll(".persona-btn").forEach((b) => {{
+          if (b.getAttribute("data-persona") === data.persona) b.classList.add("active");
+          else b.classList.remove("active");
+        }});
+      }}
       advTitle.textContent = (data.persona || personaName) + " · " + (data.city || "");
       advEngine.textContent = data.engine || "CPCB Offline Rule Engine";
       advBody.textContent = data.advisory || "";

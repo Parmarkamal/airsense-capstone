@@ -13,9 +13,11 @@ rag.health_advisor) without modifying any existing project files. Provides:
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import types
@@ -1152,15 +1154,170 @@ def generate_news_bulletin_script(
     }
 
 
+_CITY_ALIASES: dict[str, str] = {
+    "ahmedabad": "ahmedabad",
+    "amdavad": "ahmedabad",
+    "ahmadabad": "ahmedabad",
+    "ahmdabad": "ahmedabad",
+    "delhi": "delhi",
+    "newdelhi": "delhi",
+    "dilli": "delhi",
+    "ncr": "delhi",
+    "bengaluru": "bengaluru",
+    "bangalore": "bengaluru",
+    "banglore": "bengaluru",
+    "mumbai": "mumbai",
+    "bombay": "mumbai",
+    "pune": "pune",
+    "poona": "pune",
+    "gandhinagar": "gandhinagar",
+    "gandhinagr": "gandhinagar",
+    "kolkata": "kolkata",
+    "calcutta": "kolkata",
+}
+
+_PERSONA_RULES: list[tuple[str, tuple[str, ...]]] = [
+    (
+        "Child / Kids Safety",
+        ("child", "childern", "children", "kid", "kids", "baby", "babies", "toddler", "school", "son", "daughter"),
+    ),
+    (
+        "Asthma / Sensitive",
+        ("asthma", "inhaler", "breathing", "breathless", "cough", "lungs", "wheeze", "wheezing", "respiratory"),
+    ),
+    (
+        "Senior Citizen",
+        ("senior", "elderly", "old", "grandpa", "grandma", "grandfather", "grandmother", "parents", "aged"),
+    ),
+    (
+        "Two-Wheeler Commuter",
+        ("bike", "scooter", "wheeler", "commute", "traffic", "drive", "riding", "helmet", "motorcycle"),
+    ),
+]
+
+_OUTDOOR_KEYWORDS: tuple[str, ...] = (
+    "run",
+    "jog",
+    "walk",
+    "play",
+    "playing",
+    "cricket",
+    "football",
+    "gym",
+    "outside",
+    "outdoor",
+    "park",
+    "exercise",
+    "cycle",
+)
+
+
+def extract_city_and_persona(
+    question: str,
+    cities_map: dict[str, Any],
+    fallback_city: str,
+    fallback_persona: str,
+) -> tuple[str, str, bool, bool]:
+    """
+    Extract city slug (with fuzzy typo matching) and target audience persona
+    from a citizen's free-text question.
+    Returns (city_slug, persona, has_outdoor_intent, mentions_asthma).
+    """
+    q_low = (question or "").lower().strip()
+    if not q_low:
+        return (fallback_city, fallback_persona, False, "asthma" in (fallback_persona or "").lower())
+
+    words = re.findall(r"[a-z]+", q_low)
+    resolved_city = fallback_city
+
+    # Build alias lookup scoped to configured/monitored cities + known aliases
+    alias_map = dict(_CITY_ALIASES)
+    for slug, rec in cities_map.items():
+        alias_map[slug.lower()] = slug
+        disp = str(rec.get("city_display_name") or "").lower().strip()
+        if disp:
+            alias_map[disp] = slug
+
+    # Bigram check first (e.g. "new delhi", "two wheeler")
+    joined_no_space = q_low.replace(" ", "")
+    if "newdelhi" in joined_no_space and "delhi" in cities_map:
+        resolved_city = "delhi"
+    else:
+        alias_keys = list(alias_map.keys())
+        # Ignore common English words when fuzzy-matching city names
+        non_city_words = {
+            "today", "should", "outside", "outdoor", "going", "children", "childern",
+            "child", "asthma", "senior", "elderly", "scooter", "commute", "advice",
+            "morning", "evening", "weather", "school", "breathing", "healthy",
+        }
+        matched = False
+        for w in words:
+            if len(w) < 3 or w in non_city_words:
+                continue
+            if w in alias_map and alias_map[w] in cities_map:
+                resolved_city = alias_map[w]
+                matched = True
+                break
+        if not matched:
+            for w in words:
+                if len(w) < 5 or w in non_city_words:
+                    continue
+                close = difflib.get_close_matches(w, alias_keys, n=1, cutoff=0.72)
+                if close and alias_map[close[0]] in cities_map:
+                    resolved_city = alias_map[close[0]]
+                    break
+
+    # Persona detection (check exact substrings first, then fuzzy typo match)
+    resolved_persona = fallback_persona
+    mentions_asthma = any(k in q_low for k in ("asthma", "inhaler", "wheez"))
+    found_persona = False
+    for p_name, kws in _PERSONA_RULES:
+        if any(re.search(rf"\b{re.escape(kw)}\b", q_low) for kw in kws):
+            resolved_persona = p_name
+            found_persona = True
+            break
+    if not found_persona:
+        all_p_kws = {kw: p_name for p_name, kws in _PERSONA_RULES for kw in kws if len(kw) >= 4}
+        kw_list = list(all_p_kws.keys())
+        for w in words:
+            if len(w) < 4:
+                continue
+            close_p = difflib.get_close_matches(w, kw_list, n=1, cutoff=0.75)
+            if close_p:
+                resolved_persona = all_p_kws[close_p[0]]
+                break
+
+    has_outdoor = any(re.search(rf"\b{re.escape(kw)}\b", q_low) for kw in _OUTDOOR_KEYWORDS)
+    return (resolved_city, resolved_persona, has_outdoor, mentions_asthma)
+
+
+def _cpcb_verdict_prefix(aqi_val: int, is_child: bool = False) -> str:
+    if aqi_val <= 50:
+        return "✅ YES, it is safe to go outside today."
+    if aqi_val <= 100:
+        return "✅ MOSTLY SAFE, with light precautions."
+    if aqi_val <= 200:
+        if is_child:
+            return "⚠️ USE CAUTION — limit long or heavy outdoor play today."
+        return "⚠️ USE CAUTION — limit long or heavy outdoor exertion today."
+    if aqi_val <= 300:
+        return "🚫 NO — avoid outdoor physical activity today."
+    return "🚨 STAY INDOORS — air is hazardous for this group."
+
+
 def build_persona_cpcb_advisory(
     city_record: dict[str, Any],
     persona: str,
     question: str = "",
+    has_outdoor_intent: bool = False,
+    mentions_asthma: bool = False,
 ) -> dict[str, Any]:
     """
-    Generate a crisp, persona-tailored CPCB NAQI guideline advisory (100% offline fallback).
+    Generate a crisp, direct Yes/No/Caution CPCB NAQI guideline advisory tailored
+    to the detected city and citizen group (100% offline fallback).
     """
-    city_name = str(city_record.get("city_display_name") or city_record.get("city", "City").title())
+    city_slug = str(city_record.get("city") or "delhi").lower()
+    city_name = str(city_record.get("city_display_name") or city_slug.title())
     aqi_val = int(round(_safe_float(city_record.get("cpcb_aqi") or city_record.get("aqi"), 100.0)))
     cat_name, cat_color = get_cpcb_category(aqi_val)
     pm25_val = round(_safe_float(city_record.get("pm25"), 45.0), 1)
@@ -1169,48 +1326,61 @@ def build_persona_cpcb_advisory(
     safest_win = (city_record.get("safest_window") or {}).get("label", "Today 2:00 PM – 4:00 PM")
 
     p_lower = (persona or "").lower()
-    if "commuter" in p_lower or "wheeler" in p_lower:
-        mask_tip = (
-            "Wear a snug N95/FFP2 respirator beneath a closed-visor helmet; surgical or cloth masks do not block PM2.5."
+    is_child = "child" in p_lower or "kid" in p_lower
+    is_asthma = ("asthma" in p_lower or "sensitive" in p_lower) and not (is_child and not mentions_asthma)
+    is_commuter = "commuter" in p_lower or "wheeler" in p_lower
+
+    verdict = _cpcb_verdict_prefix(aqi_val, is_child=is_child)
+
+    if is_child:
+        tip_1 = (
+            f"1) Move outdoor play or sports indoors today and skip early-morning/evening traffic hours — step out briefly only during the safest window ({safest_win})."
             if aqi_val > 100
-            else "Light breathable mask optional on dusty arterial corridors."
+            else f"1) Outdoor school play is fine; best air quality is expected during {safest_win}."
         )
-        action_tip = (
-            f"Shift non-urgent two-wheeler rides into the safest 2-hour window ({safest_win}) and avoid idling behind diesel exhaust."
-        )
-        headline = "Commute & Helmet Air Shield"
-    elif "asthma" in p_lower or "sensitive" in p_lower:
-        mask_tip = (
-            "Keep your prescribed rescue inhaler accessible, seal windows during evening peaks, and run indoor HEPA filtration if available."
+        if mentions_asthma:
+            tip_2 = "2) Keep your child's prescribed reliever inhaler handy and use a well-fitted child N95 mask for unavoidable travel."
+        else:
+            tip_2 = (
+                "2) Use a properly fitted child N95 mask only if travel is unavoidable, and keep classroom/bedroom windows closed during peak haze."
+                if aqi_val > 100
+                else "2) Stay hydrated and avoid busy roadside corridors."
+            )
+    elif is_commuter:
+        tip_1 = (
+            f"1) Wear a snug N95/FFP2 respirator beneath a closed-visor helmet (cloth masks do not filter PM2.5) and shift rides toward {safest_win}."
             if aqi_val > 100
-            else "Monitor mild airway sensitivity and carry your routine inhaler outdoors."
+            else f"1) Standard helmet visor protection is sufficient; cleanest commute window is {safest_win}."
         )
-        action_tip = (
-            f"Avoid vigorous outdoor cardio today. Limit essential outdoor errands strictly to {safest_win}."
+        tip_2 = "2) Avoid idling behind diesel buses/trucks at signals and rinse eyes/face with clean water after commuting."
+    elif is_asthma:
+        tip_1 = (
+            f"1) Keep your prescribed rescue inhaler accessible, run indoor HEPA filtration or keep windows shut, and restrict essential errands strictly to {safest_win}."
+            if aqi_val > 100
+            else f"1) Light outdoor walks are acceptable during {safest_win}; keep your routine inhaler on hand."
         )
-        headline = "Respiratory Protection Protocol"
+        tip_2 = "2) Stop outdoor exertion immediately if you notice coughing, wheezing, or chest tightness."
     else:  # Senior Citizen
-        mask_tip = (
-            "Postpone early-morning walks when nocturnal inversion traps PM2.5 near ground level; wear N95 protection if stepping out."
+        tip_1 = (
+            f"1) Postpone early-morning walks when cool air traps PM2.5 near the ground; choose indoor stretching or a short stroll only in {safest_win}."
             if aqi_val > 100
-            else "Morning walks are comfortable; stay hydrated and rest if fatigued."
+            else f"1) Morning walks are comfortable today; peak freshness is around {safest_win}."
         )
-        action_tip = (
-            f"Choose gentle indoor mobility or schedule a brief walk during {safest_win}. Watch for breathlessness or chest tightness."
-        )
-        headline = "Senior Citizen Safe Routine"
+        tip_2 = "2) Stay well hydrated, wear an N95 mask if stepping out in Moderate/Poor air, and monitor for breathlessness."
 
-    custom_note = ""
-    if question and question.strip():
-        custom_note = f" Regarding your question (\"{question.strip()[:90]}\"): follow the {cat_name} (AQI {aqi_val}) exposure precautions above."
-
-    advisory_text = (
-        f"{headline} for {city_name} (CPCB AQI {aqi_val} · {cat_name}, PM2.5 {pm25_val} µg/m³, "
-        f"~{cigs} cigarettes/day eq., prominent {prom}). {mask_tip} {action_tip}{custom_note} "
-        f"[Informational guidance per CPCB NAQI; consult a physician for medical symptoms.]"
+    outdoor_line = (
+        f" In {city_name}, live CPCB AQI is {aqi_val} ({cat_name}), with PM2.5 at {pm25_val} µg/m³ (~{cigs} cigarettes/day eq., prominent {prom})."
     )
+    if has_outdoor_intent and aqi_val > 100 and not is_child:
+        outdoor_line += f" Defer outdoor exercise until {safest_win}."
+
+    if question and question.strip():
+        advisory_text = f"{verdict}{outdoor_line} {tip_1} {tip_2}"
+    else:
+        advisory_text = f"{verdict}{outdoor_line} {tip_1} {tip_2}"
 
     return {
+        "city_slug": city_slug,
         "city": city_name,
         "aqi": aqi_val,
         "category": cat_name,

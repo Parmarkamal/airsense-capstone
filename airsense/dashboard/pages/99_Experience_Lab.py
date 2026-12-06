@@ -550,49 +550,62 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
   }}
   mount.appendChild(renderer.domElement);
 
-  // Studio bio-luminescent lighting
-  scene.add(new THREE.AmbientLight(0x94a3b8, 0.68));
-  const keyLight = new THREE.DirectionalLight(0xe0f2fe, aqi > 220 ? 0.72 : 1.15);
+  // Studio bio-luminescent lighting (calibrated so polluted soot-grey stays dark)
+  const isPolluted = aqi > 200;
+  const isSevere = aqi > 300;
+  scene.add(new THREE.AmbientLight(0x94a3b8, isSevere ? 0.52 : (isPolluted ? 0.60 : 0.78)));
+  const keyLight = new THREE.DirectionalLight(0xe0f2fe, isSevere ? 0.45 : (isPolluted ? 0.65 : 1.15));
   keyLight.position.set(3.5, 4.5, 5.0);
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(aqi > 220 ? 0xef4444 : 0x38bdf8, 1.85, 18);
+  const rimLight = new THREE.PointLight(isSevere ? 0xdc2626 : (aqi > 100 ? 0xf59e0b : 0x38bdf8), isSevere ? 1.15 : 1.65, 18);
   rimLight.position.set(-4.0, 2.0, -3.5);
   scene.add(rimLight);
 
-  const alertLight = new THREE.PointLight(aqi > 220 ? 0xdc2626 : 0xff4d6d, aqi > 220 ? 1.7 : 0.9, 14);
+  const alertLight = new THREE.PointLight(isSevere ? 0xb91c1c : 0xf48fb1, isSevere ? 0.85 : 0.70, 14);
   alertLight.position.set(0.0, -2.5, 3.0);
   scene.add(alertLight);
 
-  // Smooth AQI-based lung tissue color interpolation:
-  // Healthy luminous pink -> Dusty amber -> Dark soot-grey + red alert glow
+  // Unmistakable AQI-based lung tissue color interpolation:
+  // <=100: bright healthy luminous pink (#f48fb1)
+  // 101-200: dull dusty peach/amber (#c98a6b)
+  // 201-300: murky grey-brown (#6e5d56)
+  // 301+: dark polluted soot-grey (#3a3538)
   function computeLungPalette(aqiVal) {{
-    const cGood = new THREE.Color(0xff6fa5);
-    const cMod  = new THREE.Color(0xc26d1f);
-    const cBad  = new THREE.Color(0x1f2937);
-    const eGood = new THREE.Color(0x9d174d);
-    const eMod  = new THREE.Color(0x78350f);
-    const eBad  = new THREE.Color(0xdc2626);
+    const cHealthy = new THREE.Color(0xf48fb1);
+    const cMod     = new THREE.Color(0xc98a6b);
+    const cPoor    = new THREE.Color(0x6e5d56);
+    const cSevere  = new THREE.Color(0x3a3538);
+
+    const eHealthy = new THREE.Color(0x831843);
+    const eMod     = new THREE.Color(0x7c2d12);
+    const ePoor    = new THREE.Color(0x3b1812);
+    const eSevere  = new THREE.Color(0x2a1014);
 
     const base = new THREE.Color();
     const emissive = new THREE.Color();
-    let eIntensity = 0.25;
+    let eIntensity = 0.22;
 
     if (aqiVal <= 100) {{
-      const t = Math.max(0, Math.min(1, aqiVal / 100));
-      base.copy(cGood).lerp(cMod, t * 0.40);
-      emissive.copy(eGood).lerp(eMod, t * 0.40);
-      eIntensity = 0.28;
-    }} else if (aqiVal <= 220) {{
-      const t = (aqiVal - 100) / 120;
-      base.copy(cGood).lerp(cMod, 0.40 + 0.60 * t);
-      emissive.copy(eGood).lerp(eMod, 0.40 + 0.60 * t);
-      eIntensity = 0.30 + 0.12 * t;
+      const t = Math.max(0, Math.min(1, aqiVal / 100)) * 0.25;
+      base.copy(cHealthy).lerp(cMod, t);
+      emissive.copy(eHealthy).lerp(eMod, t);
+      eIntensity = 0.24;
+    }} else if (aqiVal <= 200) {{
+      const t = (aqiVal - 100) / 100;
+      base.copy(cHealthy).lerp(cMod, 0.25 + 0.75 * t);
+      emissive.copy(eHealthy).lerp(eMod, 0.25 + 0.75 * t);
+      eIntensity = 0.22;
+    }} else if (aqiVal <= 300) {{
+      const t = (aqiVal - 200) / 100;
+      base.copy(cMod).lerp(cPoor, t);
+      emissive.copy(eMod).lerp(ePoor, t);
+      eIntensity = 0.18;
     }} else {{
-      const t = Math.min(1, (aqiVal - 220) / 150);
-      base.copy(cMod).lerp(cBad, t);
-      emissive.copy(eMod).lerp(eBad, t);
-      eIntensity = 0.38 + 0.48 * t;
+      const t = Math.min(1, (aqiVal - 300) / 100);
+      base.copy(cPoor).lerp(cSevere, t);
+      emissive.copy(ePoor).lerp(eSevere, t);
+      eIntensity = 0.16;
     }}
     return {{ base, emissive, eIntensity }};
   }}
@@ -609,23 +622,25 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
     color: palette.base,
     emissive: palette.emissive,
     emissiveIntensity: palette.eIntensity,
-    shininess: aqi > 220 ? 18 : 48,
-    specular: new THREE.Color(aqi > 220 ? 0xef4444 : 0xbae6fd),
+    shininess: isSevere ? 10 : (isPolluted ? 18 : 52),
+    specular: new THREE.Color(isSevere ? 0x1c1917 : (isPolluted ? 0x57534e : 0xfbcfe8)),
     transparent: true,
-    opacity: 0.88,
+    opacity: isSevere ? 0.94 : 0.88,
   }});
 
   const wireMat = new THREE.MeshBasicMaterial({{
-    color: aqi > 220 ? 0xf87171 : (aqi > 100 ? 0xfbbf24 : 0x7dd3fc),
+    color: isSevere ? 0xef4444 : (aqi > 200 ? 0xfb923c : (aqi > 100 ? 0xfbbf24 : 0x7dd3fc)),
     wireframe: true,
     transparent: true,
-    opacity: aqi > 220 ? 0.18 : 0.12,
+    opacity: isSevere ? 0.14 : (aqi > 100 ? 0.12 : 0.10),
   }});
 
+  const airwayColor = isSevere ? 0xf87171 : (aqi > 200 ? 0xfb923c : (aqi > 100 ? 0xfbbf24 : 0x7dd3fc));
+  const airwayEmissive = isSevere ? 0xdc2626 : (aqi > 200 ? 0xea580c : (aqi > 100 ? 0xd97706 : 0x0284c7));
   const airwayMat = new THREE.MeshPhongMaterial({{
-    color: 0x7dd3fc,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.42,
+    color: airwayColor,
+    emissive: airwayEmissive,
+    emissiveIntensity: isSevere ? 0.72 : 0.42,
     shininess: 60,
     transparent: true,
     opacity: 0.92,
@@ -741,8 +756,8 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
     return tex;
   }}
 
-  // Dynamic PM2.5 particle cloud flowing down trachea into lungs
-  const particleCount = Math.round(70 + Math.min(580, pm25 * 2.8));
+  // Dynamic PM2.5 particle cloud flowing down trachea into lungs & swirling around
+  const particleCount = aqi <= 100 ? 36 : (aqi <= 200 ? 190 : (aqi <= 300 ? 380 : 620));
   const pPositions = new Float32Array(particleCount * 3);
   const pPhases = new Float32Array(particleCount);
   const pSides = new Float32Array(particleCount);
@@ -751,7 +766,7 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
   for (let i = 0; i < particleCount; i++) {{
     pPhases[i] = Math.random();
     pSides[i] = Math.random() < 0.5 ? -1 : 1;
-    pRadii[i] = 0.2 + Math.random() * 0.85;
+    pRadii[i] = 0.22 + Math.random() * 1.15;
     pPositions[i * 3] = 0;
     pPositions[i * 3 + 1] = 2.0;
     pPositions[i * 3 + 2] = 0;
@@ -761,14 +776,14 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
   pGeo.setAttribute("position", new THREE.Float32BufferAttribute(pPositions, 3));
 
   const particleColor =
-    aqi > 220 ? 0xff4d4d : (aqi > 100 ? 0xf59e0b : 0x38bdf8);
+    aqi > 300 ? 0xff5a36 : (aqi > 200 ? 0xfb923c : (aqi > 100 ? 0xfbbf24 : 0xbae6fd));
 
   const pMat = new THREE.PointsMaterial({{
-    size: 0.08 + Math.min(0.09, pm25 / 2200),
+    size: aqi <= 100 ? 0.08 : (aqi <= 200 ? 0.11 : 0.145),
     map: createGlowSprite(),
     color: particleColor,
     transparent: true,
-    opacity: Math.min(0.95, 0.45 + smogNorm * 0.5),
+    opacity: aqi <= 100 ? 0.42 : Math.min(0.96, 0.58 + smogNorm * 0.38),
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }});
@@ -1085,9 +1100,11 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
     const sz = 1.0 + inhale * 0.095;
     lungsPair.scale.set(sx, sy, sz);
 
-    // Severe AQI subtle red alert pulse on emissive glow
-    if (aqi > 220) {{
-      lungMat.emissiveIntensity = palette.eIntensity + 0.18 * Math.sin(t * 3.6);
+    // Severe AQI subtle pulsing crimson stress glow along the airways & bronchi
+    if (isSevere) {{
+      airwayMat.emissiveIntensity = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(t * 4.2));
+    }} else if (aqi > 200) {{
+      airwayMat.emissiveIntensity = 0.48 + 0.16 * Math.sin(t * 2.6);
     }}
 
     // Animate PM2.5 particles flowing down trachea into left & right lobes
@@ -1367,6 +1384,36 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     color: #D1FAE5;
     box-shadow: 0 0 16px rgba(16, 185, 129, 0.25);
   }}
+  #city-labels-layer {{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 16;
+    overflow: hidden;
+  }}
+  .city-tag {{
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(6, 11, 22, 0.86);
+    border: 1px solid rgba(34, 211, 238, 0.42);
+    color: #F8FAFC;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  }}
+  .city-tag-dot {{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }}
   .drag-chip {{
     position: absolute;
     top: 66px;
@@ -1404,6 +1451,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   </div>
 
   <div class="drag-chip">Drag to Orbit · Scroll to Zoom · Hover Pillars</div>
+  <div id="city-labels-layer"></div>
   <div id="city-tooltip"></div>
 
   <div class="hud-bottom">
@@ -1492,8 +1540,8 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, w0 / h0, 0.1, 140);
-  camera.position.set(0.25, 7.6, 8.7);
-  camera.lookAt(0, 0.35, 0.25);
+  camera.position.set(0.0, 8.2, 8.4);
+  camera.lookAt(0, 0.25, 0.0);
 
   const renderer = new THREE.WebGLRenderer({{ antialias: true, alpha: true }});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1512,9 +1560,9 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   cyanRim.position.set(-6, 4, -5);
   scene.add(cyanRim);
 
-  // Pivot group rotated by user drag
+  // Pivot group rotated by user drag (0.0 = straight North-Up standard map orientation)
   const worldPivot = new THREE.Group();
-  worldPivot.rotation.y = -0.14;
+  worldPivot.rotation.y = 0.0;
   scene.add(worldPivot);
 
   // Subtle holographic grid floor & radar rings beneath India slab
@@ -1663,6 +1711,18 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     group.add(hitMesh);
     rayTargets.push(hitMesh);
 
+    // Floating crisp city name + AQI label tag
+    const labelsLayer = document.getElementById("city-labels-layer");
+    const tagEl = document.createElement("div");
+    tagEl.className = "city-tag";
+    const tagDot = document.createElement("span");
+    tagDot.className = "city-tag-dot";
+    const tagText = document.createElement("span");
+    tagText.textContent = (c.display_name || slug).toUpperCase() + " " + c.aqi;
+    tagEl.appendChild(tagDot);
+    tagEl.appendChild(tagText);
+    labelsLayer.appendChild(tagEl);
+
     pillarEntries.push({{
       slug,
       displayName: c.display_name || slug,
@@ -1672,6 +1732,9 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
       orbMat,
       ring,
       ringMat,
+      tagEl,
+      tagDot,
+      tagText,
       currentHeight: 0.5,
       targetHeight: 0.5,
       currentColor: new THREE.Color(0x22d3ee),
@@ -1824,9 +1887,9 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   let isDragging = false;
   let prevX = 0;
   let prevY = 0;
-  let targetRotY = -0.14;
+  let targetRotY = 0.0;
   let targetPitch = 0.0;
-  let targetCamDist = 11.4;
+  let targetCamDist = 11.8;
 
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2(-99, -99);
@@ -1878,7 +1941,8 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   // 6. 60 FPS ANIMATION LOOP
   // ═══════════════════════════════════════════════════════════════════════════
   const clock = new THREE.Clock();
-  const baseCamDir = new THREE.Vector3(0.25, 7.6, 8.7).normalize();
+  const baseCamDir = new THREE.Vector3(0.0, 8.2, 8.4).normalize();
+  const _projVec = new THREE.Vector3();
 
   function animate() {{
     requestAnimationFrame(animate);
@@ -1900,9 +1964,13 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     worldPivot.rotation.x += (targetPitch - worldPivot.rotation.x) * 0.10;
     const targetCamPos = baseCamDir.clone().multiplyScalar(targetCamDist);
     camera.position.lerp(targetCamPos, 0.10);
-    camera.lookAt(0, 0.35, 0.25);
+    camera.lookAt(0, 0.25, 0.0);
 
     // Smoothly animate every city pillar height, color, and pulsing ring
+    const mw = mount.clientWidth || 960;
+    const mh = mount.clientHeight || 660;
+    const placedLabels = [];
+
     pillarEntries.forEach((p, idx) => {{
       p.currentHeight += (p.targetHeight - p.currentHeight) * 0.16;
       p.tower.scale.y = p.currentHeight;
@@ -1921,6 +1989,37 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
       p.towerMat.emissiveIntensity = p.isSevere
         ? 0.72 + 0.32 * Math.sin(elapsed * 6.0 + idx)
         : 0.62;
+
+      // Project floating city label above pillar with 2D overlap avoidance
+      p.orb.getWorldPosition(_projVec);
+      _projVec.y += 0.24;
+      _projVec.project(camera);
+      let lx = (_projVec.x * 0.5 + 0.5) * mw;
+      let ly = (-_projVec.y * 0.5 + 0.5) * mh - 6;
+
+      // Deterministic slight horizontal separation for twin pairs (Ahmedabad/Gandhinagar, Mumbai/Pune)
+      if (p.slug === "gandhinagar") lx += 44;
+      if (p.slug === "ahmedabad") lx -= 40;
+      if (p.slug === "pune") {{ lx += 34; ly += 14; }}
+      if (p.slug === "mumbai") lx -= 34;
+
+      // Collision-avoidance nudge against already-placed labels
+      for (let k = 0; k < placedLabels.length; k++) {{
+        const prev = placedLabels[k];
+        if (Math.abs(lx - prev.x) < 105 && Math.abs(ly - prev.y) < 22) {{
+          ly = prev.y - 23;
+        }}
+      }}
+      lx = Math.max(64, Math.min(mw - 64, lx));
+      ly = Math.max(84, Math.min(mh - 74, ly));
+      placedLabels.push({{ x: lx, y: ly }});
+
+      p.tagEl.style.left = lx.toFixed(1) + "px";
+      p.tagEl.style.top = ly.toFixed(1) + "px";
+      p.tagText.textContent = p.displayName.toUpperCase() + " · " + p.displayAqi;
+      const hexStr = "#" + p.targetColor.getHexString();
+      p.tagDot.style.background = hexStr;
+      p.tagDot.style.boxShadow = "0 0 6px " + hexStr;
     }});
 
     // Expanding Cyan Policy Shockwave Ring
@@ -2002,7 +2101,7 @@ def _ensure_mobile_server_running(port: int = 8000) -> bool:
 
 
 def _build_tv_studio_html(bulletin: dict) -> str:
-    """Build 100% offline 30-Sec Live AI TV Breaking News Studio HTML (height=560)."""
+    """Build 100% offline 30-Sec Live AI TV Breaking News Studio HTML (height=600)."""
     bulletin_json = json.dumps(bulletin)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -2013,7 +2112,7 @@ def _build_tv_studio_html(bulletin: dict) -> str:
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 100%;
-    height: 560px;
+    height: 600px;
     overflow: hidden;
     background: #04070E;
     color: #F8FAFC;
@@ -2023,7 +2122,7 @@ def _build_tv_studio_html(bulletin: dict) -> str:
   .studio {{
     position: relative;
     width: 100%;
-    height: 560px;
+    height: 600px;
     border-radius: 16px;
     overflow: hidden;
     display: flex;
@@ -2123,8 +2222,11 @@ def _build_tv_studio_html(bulletin: dict) -> str:
   .lower-third {{
     display: grid;
     grid-template-columns: 1.15fr 0.95fr 1.1fr;
-    gap: 10px;
-    padding: 11px 14px;
+    gap: 12px;
+    padding: 12px 14px;
+    min-height: 84px;
+    align-items: start;
+    flex-shrink: 0;
     border-radius: 12px;
     background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.72));
     border-left: 5px solid #EF4444;
@@ -2138,29 +2240,33 @@ def _build_tv_studio_html(bulletin: dict) -> str:
     text-transform: uppercase;
     letter-spacing: 0.07em;
     color: #94A3B8;
-    margin-bottom: 2px;
+    margin-bottom: 4px;
+    line-height: 1.2;
   }}
   .lt-v {{
-    font-size: 16px;
+    font-size: 14.5px;
     font-weight: 800;
     color: #F8FAFC;
+    line-height: 1.28;
   }}
   .lt-sub {{
     font-size: 11px;
     color: #CBD5E1;
-    margin-top: 2px;
+    margin-top: 4px;
+    line-height: 1.3;
   }}
 
   /* Teleprompter Script Box */
   .teleprompter {{
-    flex: 1;
-    padding: 14px 16px;
+    flex: 1 1 auto;
+    min-height: 150px;
+    padding: 13px 16px;
     border-radius: 12px;
     background: rgba(4, 7, 14, 0.88);
     border: 1px solid rgba(148, 163, 184, 0.22);
     overflow-y: auto;
-    line-height: 1.62;
-    font-size: 14.5px;
+    line-height: 1.58;
+    font-size: 14px;
     color: #CBD5E1;
   }}
   .tele-label {{
@@ -2234,7 +2340,8 @@ def _build_tv_studio_html(bulletin: dict) -> str:
 
   /* Scrolling Breaking News Ticker */
   .ticker-wrap {{
-    height: 38px;
+    height: 42px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     background: linear-gradient(90deg, #991B1B 0%, #DC2626 100%);
@@ -2490,23 +2597,23 @@ def main() -> None:
         is_live = crisis_bundle.get("source_mode") == "live_db_crisis_window"
         pill_cls = "source-pill" if is_live else "source-pill offline"
         pill_text = "🟢 Live DB Peak 48h" if is_live else "🟡 Offline Diwali Snapshot"
-        phase_badge = "Phase 2 · 3D War Room"
+        phase_badge = "3D WAR ROOM"
         sub_text = "100% Offline GeoJSON 3D India Pollution Hologram &amp; Diwali Crisis Time-Machine"
     elif active_mode == 0 and bundle is not None:
         is_live = bundle.get("source_mode") == "live_timescaledb"
         pill_cls = "source-pill" if is_live else "source-pill offline"
         pill_text = "🟢 Live TimescaleDB + LightGBM" if is_live else "🟡 Offline Cached Snapshot"
-        phase_badge = "Phase 1 · Interactive"
+        phase_badge = "BIO-IMPACT ENGINE"
         sub_text = "Real-Time Bio-Impact Visualization &amp; Atmospheric Smog Reality Engine"
     elif active_mode == 2:
         pill_cls = "source-pill"
         pill_text = "🟢 Offline Broadcast + LAN QR"
-        phase_badge = "Phase 3 · Broadcast & Mobile"
+        phase_badge = "BROADCAST &amp; MOBILE"
         sub_text = "30-Sec AI TV Breaking News Anchor &amp; Scan-to-Breathe Citizen Companion"
     else:
         pill_cls = "source-pill offline"
         pill_text = "🟡 Standby"
-        phase_badge = "Experience Lab"
+        phase_badge = "EXPERIENCE LAB"
         sub_text = "Interactive Environmental Showcase"
 
     st.markdown(
@@ -2664,7 +2771,7 @@ def main() -> None:
                 st.session_state[cache_key] = generate_news_bulletin_script(focus_slug, bundle=bundle_p3)
 
             tv_html = _build_tv_studio_html(st.session_state[cache_key])
-            components.html(tv_html, height=560, scrolling=False)
+            components.html(tv_html, height=600, scrolling=False)
 
         # ── RIGHT COLUMN: Scan-to-Breathe Teacher Phone QR & Live Preview ────
         with col_qr:
