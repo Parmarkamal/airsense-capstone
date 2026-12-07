@@ -25,7 +25,7 @@ def create_india_air_map(df_latest: pd.DataFrame) -> folium.Map:
     Uses 100% free OpenStreetMap tiles with an embedded dark filter (NO API keys required).
     """
     # Center geographically over India with appropriate initial zoom
-    india_center = [21.5, 78.5]
+    india_center = [22.5, 79.5]
     m = folium.Map(
         location=india_center,
         zoom_start=5,

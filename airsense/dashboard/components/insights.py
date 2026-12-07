@@ -63,7 +63,7 @@ def render_city_ranking_chart(df_latest: pd.DataFrame) -> go.Figure:
 
     fig.update_layout(
         title=dict(
-            text="<b>Urban Air Quality League</b> (Cleanest ➔ Most Polluted)",
+            text="<b>Urban Air Quality League</b> (Most Polluted ➔ Cleanest)",
             font=dict(size=15, color="#E8ECF4"),
             x=0,
             y=0.96,
@@ -138,7 +138,7 @@ def render_pm_ratio_chart(df_latest: pd.DataFrame) -> go.Figure:
 
     fig.update_layout(
         title=dict(
-            text="<b>Particulate Diagnostic: PM2.5 / PM10 Ratio</b>",
+            text="<b>What's Causing the Pollution? (Smoke vs. Road Dust)</b>",
             font=dict(size=15, color="#E8ECF4"),
             x=0,
             y=0.96,
@@ -215,7 +215,7 @@ def render_diurnal_pattern_chart(history_df: pd.DataFrame) -> go.Figure:
 
     fig.update_layout(
         title=dict(
-            text="<b>Diurnal (24-Hour) Pollution Rhythm (IST)</b>",
+            text="<b>Hourly Air Pattern — Morning to Night (IST)</b>",
             font=dict(size=15, color="#E8ECF4"),
             x=0,
             y=0.96,
@@ -445,7 +445,9 @@ def render_city_ranking_matrix(
             "Avg PM2.5 (µg/m³)": round(float(avg_pm25), 1) if avg_pm25 is not None else None,
             "Combustion Ratio": combustion_ratio,
             "WHO Exceedance Hours": who_exceed,
-            "WoW % Change": wow_pct,
+            "WoW % Change": (
+                f"{wow_pct:+.1f}%" if wow_pct is not None and pd.notna(wow_pct) else "Needs 7d Data"
+            ),
         })
 
     matrix = pd.DataFrame(rows)
@@ -527,7 +529,7 @@ def render_executive_scorecard(
             "label": "WHO Exceedance Hours",
             "value": f"{who_exceed}",
             "delta": f"> {WHO_PM25_24H_LIMIT:.0f} µg/m³" if who_exceed > 0 else "Within limits",
-            "help": f"Hours where PM2.5 exceeds WHO limit ({WHO_PM25_24H_LIMIT:.0f} µg/m³)",
+            "help": f"Total unhealthy hours (PM2.5 > {WHO_PM25_24H_LIMIT:.0f} µg/m³) combined across all monitored cities",
         },
     ]
 

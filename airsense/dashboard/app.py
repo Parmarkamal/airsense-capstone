@@ -613,11 +613,33 @@ def main():
         </div>
         """, unsafe_allow_html=True)
 
+        # Compact 1-line plain-English summary pill above the gauge
+        _takeaway_map = {
+            "Good": "Clean, fresh air — great for all outdoor plans.",
+            "Satisfactory": "Acceptable air — comfortable for most people.",
+            "Moderate": "Mild pollution — sensitive groups should pace outdoor workouts.",
+            "Poor": "Unhealthy air — limit long outdoor exertion.",
+            "Very Poor": "Heavy pollution — stay indoors if possible or wear an N95 mask.",
+            "Severe": "Emergency smog level — avoid outdoor activity and keep windows shut.",
+        }
+        _cat_lbl = cat_obj.get("label", "Moderate")
+        _takeaway = _takeaway_map.get(_cat_lbl, "Monitor local conditions before outdoor activity.")
+        _disp_aqi_num = f"{float(disp_gauge_aqi):.0f}" if pd.notna(disp_gauge_aqi) else "N/A"
+        st.markdown(
+            f'<div style="background:rgba(15,23,42,0.72); border:1px solid rgba(255,255,255,0.08); '
+            f'border-left:4px solid {cat_obj["color"]}; border-radius:8px; padding:7px 14px; '
+            f'margin-bottom:10px; font-size:12.5px; color:#E2E8F0;">'
+            f'<b style="color:#F8FAFC;">Right now in {selected_display}:</b> '
+            f'<b style="color:{cat_obj["color"]};">{_disp_aqi_num} ({_cat_lbl})</b> — {_takeaway}'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
         # Gauge & Pollutants Breakdown
         c_left, c_right = st.columns([1, 1])
 
         with c_left:
-            st.markdown(f"<h5 style='margin-bottom:2px;'>🎯 1-Hour Indicative AQI Gauge: {selected_display}</h5>", unsafe_allow_html=True)
+            st.markdown(f"<h5 style='margin-bottom:2px;'>🎯 Live Air Quality Score (1-Hour CPCB): {selected_display}</h5>", unsafe_allow_html=True)
             gauge_fig = render_aqi_gauge(selected_display, disp_gauge_aqi)
             st.plotly_chart(gauge_fig, use_container_width=True, config={"displayModeBar": False})
 
@@ -634,8 +656,8 @@ def main():
             """, unsafe_allow_html=True)
 
         with c_right:
-            st.markdown("<h5 style='margin-bottom:2px;'>🎛️ Municipal Policy Simulator (Prescriptive BI)</h5>", unsafe_allow_html=True)
-            st.caption("Simulate municipal interventions in real-time. Recalculates CPCB NAQI dynamically across combustion vs. dust sources.")
+            st.markdown("<h5 style='margin-bottom:2px;'>🎛️ City Action Simulator — Test Traffic & Dust Cuts</h5>", unsafe_allow_html=True)
+            st.caption("Prescriptive BI simulator: test how cutting traffic smoke vs. road dust lowers city AQI in real time.")
 
             # Prescriptive Sliders: Decoupled Traffic/Industry from Road Dust/Construction
             s_c1, s_c2 = st.columns(2)
@@ -749,13 +771,13 @@ def main():
 
         # 24-Hour Trend Visualizer
         st.markdown("<hr style='margin:10px 0;'>", unsafe_allow_html=True)
-        st.markdown(f"<h5 style='margin-bottom:2px;'>📈 24-Hour Temporal Trend — {selected_display}</h5>", unsafe_allow_html=True)
+        st.markdown(f"<h5 style='margin-bottom:2px;'>📈 Past 24 Hours Air Quality Trend — {selected_display}</h5>", unsafe_allow_html=True)
         history_df = get_city_history(engine, selected_slug, limit=48)
         trend_fig = render_history_trend(history_df, selected_display)
         st.plotly_chart(trend_fig, use_container_width=True, config={"displayModeBar": False})
 
         # Progressive Disclosure: Deep-dive telemetry and provenance in an expander drawer
-        with st.expander(f"🔬 Deep-Dive: Granular Pollutants, Sensor Provenance & Raw Records ({selected_display})", expanded=False):
+        with st.expander(f"🔬 Detailed Pollutant Breakdown & Data Source Info ({selected_display})", expanded=False):
             exp_c1, exp_c2 = st.columns([1, 1])
             with exp_c1:
                 st.markdown("<h6 style='margin-bottom:2px;'>🔬 Granular Pollutant Concentrations</h6>", unsafe_allow_html=True)
@@ -796,9 +818,8 @@ def main():
     elif selected_view == "🗺️ India Air Quality Map":
         st.subheader("🗺️ Geographic Air Quality Index Across India")
         st.markdown(
-            "Interactive geospatial visualization of monitored urban centers. "
-            "Marker colors correspond to **CPCB NAAQS categories**; bubble sizes scale with AQI severity. "
-            "**Click any city bubble** to view detailed pollutant metrics and health guidelines."
+            "Live air quality across monitored Indian cities. "
+            "Bigger, darker circles mean worse air — click any circle for city details."
         )
 
         map_obj = create_india_air_map(df_latest)
@@ -842,15 +863,22 @@ def main():
         # ── Executive Scorecard Row ────────────────────────────────────────────
         scorecard = render_executive_scorecard(df_latest, all_history)
         if scorecard:
+            _label_display_map = {
+                "Fleet Avg AQI": "Average AQI (All 6 Cities)",
+                "Avg Combustion Ratio": "Smoke vs. Dust Share",
+            }
             sc_cols = st.columns(len(scorecard))
             for idx, kpi in enumerate(scorecard):
                 with sc_cols[idx]:
+                    disp_label = _label_display_map.get(kpi["label"], kpi["label"])
                     st.metric(
-                        kpi["label"],
+                        disp_label,
                         kpi["value"],
                         kpi.get("delta"),
                         help=kpi.get("help", ""),
                     )
+                    if kpi["label"] == "Avg Combustion Ratio":
+                        st.caption("Ratio > 0.60 = Mostly Traffic & Smoke")
 
         st.markdown("---")
 
@@ -866,6 +894,11 @@ def main():
         wow_slug = slug_map_bi[wow_city]
         wow_history = all_history[all_history["city"] == wow_slug] if not all_history.empty else pd.DataFrame()
         st.plotly_chart(render_wow_trend_chart(wow_history, wow_city), use_container_width=True, config={"displayModeBar": False})
+        _distinct_wow_days = 0
+        if not wow_history.empty and "time" in wow_history.columns:
+            _distinct_wow_days = pd.to_datetime(wow_history["time"], errors="coerce").dt.date.nunique()
+        if _distinct_wow_days < 3:
+            st.caption("Needs 7 continuous days of data for full weekly comparison — currently showing recent readings.")
 
         st.markdown("---")
 
@@ -878,6 +911,7 @@ def main():
         matrix = render_city_ranking_matrix(df_latest, all_history)
         if not matrix.empty:
             st.dataframe(matrix, use_container_width=True, hide_index=True)
+            st.caption("Current AQI reflects the latest hourly reading; Avg PM2.5 reflects the 24-hour average.")
         else:
             st.info("Insufficient data for ranking matrix.")
 
@@ -907,7 +941,7 @@ def main():
         c1, c2 = st.columns([1, 1])
         with c1:
             st.plotly_chart(render_city_ranking_chart(df_latest), use_container_width=True, config={"displayModeBar": False})
-            st.caption("Cities ranked from cleanest to highest air quality index.")
+            st.caption("Cities ranked from most polluted (top) to cleanest (bottom).")
 
         with c2:
             st.plotly_chart(render_pm_ratio_chart(df_latest), use_container_width=True, config={"displayModeBar": False})
@@ -924,8 +958,8 @@ def main():
             st.caption(f"Diurnal hourly pattern for {df_latest.iloc[0]['city_display_name']}.")
 
         with c4:
-            st.markdown("#### ⚡ Statistical Spike & Anomaly Detection")
-            st.markdown("Uses Z-Score standardization ($Z = \\frac{X - \\mu}{\\sigma}$) to detect sudden pollutant surges.")
+            st.markdown("#### ⚡ Sudden Pollution Jump Detector (Z-Score)")
+            st.markdown("Detects unusual sudden spikes using Z-Score ($Z = \\frac{X - \\mu}{\\sigma}$) — values above +1.5σ mean pollution jumped sharply above normal.")
             anomalies = detect_zscore_anomalies(df_latest)
             if anomalies:
                 for a in anomalies:
@@ -977,7 +1011,7 @@ def main():
         with lab_c2:
             st.plotly_chart(render_standards_comparison_chart(sim_pm25), use_container_width=True, config={"displayModeBar": False})
 
-        with st.expander("🎓 MSc Capstone Viva Defense: Four Scientific Reasons for Divergence"):
+        with st.expander("❓ Why Do Google, Apple & AirSense Show Different Numbers? (4 Simple Reasons)"):
             st.markdown("""
             1. **Different Breakpoint Conventions**: India's CPCB 2014 scale was designed for higher baseline particulate concentrations in South Asia (PM2.5 Satisfactory up to 60 µg/m³). The US EPA 2024 standard enforces a stricter limit (PM2.5 Moderate ceiling tightened to 35.4 µg/m³).
             2. **Averaging Period Gate**: CPCB NAQI requires a 24-hour running arithmetic mean with $\ge 16$ valid hourly readings ($\ge 6$ hours for CO/O3). Instantaneous hourly readings shown on consumer apps do not reflect regulatory 24h compliance.
@@ -991,8 +1025,8 @@ def main():
     elif selected_view == "🔮 48-Hour AQI Forecast":
         st.subheader("🔮 Machine Learning 48-Hour AQI Forecasting")
         st.markdown(
-            "Predictive environmental intelligence powered by a production **LightGBM Gradient Boosting** "
-            "regressor trained on rolling autoregressive lags, temporal cycles, and walk-forward cross-validation."
+            "AI-powered 48-hour air quality forecast built with a **LightGBM** model using "
+            "recent trends and daily city patterns (validated with RMSE, MAE, and R² accuracy metrics)."
         )
 
         # Model Metadata & Governance Banner
@@ -1006,6 +1040,7 @@ def main():
             st.metric("Mean MAE", f"{meta.get('mae', 5.77):.2f} AQI", help="Average absolute error")
         with m_col4:
             st.metric("R² Variance Explained", f"{meta.get('r2', 0.961):.3f}", help="96.1% variance captured")
+        st.caption(f"Plain English: On average, our AI forecast stays within ±{meta.get('mae', 5.77):.2f} AQI points of actual readings.")
 
         st.markdown("---")
 

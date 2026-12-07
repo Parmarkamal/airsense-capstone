@@ -289,10 +289,24 @@ def run_all_checks(
 import streamlit as st
 
 
+def _get_configured_ollama_model() -> str:
+    """Read the configured Ollama model from settings, falling back to phi3:mini."""
+    try:
+        from common.config import load_settings
+
+        settings = load_settings()
+        model = settings.get("ollama", {}).get("model")
+        if model:
+            return str(model)
+    except Exception:
+        pass
+    return "phi3:mini"
+
+
 @st.cache_data(ttl=10)
 def _cached_run_all_checks(_engine: Any = None) -> tuple[list[HealthStatus], float]:
     """Run all checks and record timestamp, cached for 10 seconds."""
-    statuses = run_all_checks(engine=_engine)
+    statuses = run_all_checks(engine=_engine, ollama_model=_get_configured_ollama_model())
     return statuses, time.time()
 
 
@@ -386,146 +400,101 @@ def render_pipeline_health_tab(engine: Any = None) -> None:
 | Ollama LLM Server | localhost | **11434** |
 | Streamlit Dashboard | localhost | **8501** |
         """)
+    configured_model = _get_configured_ollama_model()
     with col_b:
-        st.markdown("""
+        st.markdown(f"""
 | Data Flow Step | Technology |
 |---|---|
 | Ingestion | WAQI REST API → Kafka `aqi_raw` |
 | Validation | Pydantic `AQIReading` model |
 | Storage | TimescaleDB hypertable |
 | Forecast | LightGBM + walk-forward CV |
-| GenAI Advisory | RAG + Ollama `llama3.2:3b` |
+| GenAI Advisory | RAG + Ollama `{configured_model}` |
         """)
 
     st.markdown("---")
 
-    # ── Viva Defense Q&A ──────────────────────────────────────────────────────
-    st.markdown("#### 🎓 Viva Defense Preparation — Key Examiner Questions")
+    # ── Beginner-Friendly Guide + Technical Q&A ───────────────────────────────
+    st.markdown("#### 💡 New to Air Quality? 6 Simple Questions Explained")
     st.info(
-        "These are the 4 questions most likely to be asked during your M.Sc. viva. "
-        "Expand each one to read the examiner-ready answer."
+        "New to pollution tracking or data dashboards? Expand any question below "
+        "for a quick, jargon-free explanation."
     )
 
-    with st.expander("Q1: Why TimescaleDB instead of MongoDB or plain PostgreSQL?"):
+    with st.expander("Q1: What is AQI and what do the numbers mean?"):
         st.markdown("""
-**Answer:**
-
-TimescaleDB is a PostgreSQL extension purpose-built for time-series data.
-AirSense ingests one reading per city per hour → ~6 rows/hour continuously.
-TimescaleDB automatically partitions this into **hypertable chunks** by time range,
-keeping query performance near-constant as data grows — a plain `SELECT … WHERE time > …`
-scan stays fast because only the relevant chunk is read, not the entire table.
-
-**Key advantages over alternatives:**
-- **vs MongoDB**: SQL joins work natively; existing PostgreSQL drivers re-used without
-  additional ODM. CPCB regulatory reporting needs GROUP BY / HAVING — natural in SQL.
-- **vs plain PostgreSQL**: Chunk-based partitioning + built-in continuous aggregates
-  (`aqi_hourly_summary`) eliminate manual PARTITION BY boilerplate and speed up the
-  48-hour trend queries by 10×.
-- **vs InfluxDB**: Full ACID transactions; can join AQI readings with forecast table
-  in a single query. InfluxDB uses a proprietary query language (Flux) with no JOINs.
+Think of **AQI (Air Quality Index)** like a **weather report score from 0 to 500** for how clean the air is:
+- **0–50 (Good)**: Fresh, clean air. Safe for everyone to exercise outdoors.
+- **51–100 (Satisfactory)**: Acceptable air; most people are completely fine.
+- **101–200 (Moderate)**: Sensitive people (kids, elderly, asthma) may feel mild discomfort during heavy outdoor activity.
+- **201–300 (Poor)**: Everyone may start noticing throat irritation or fatigue outside; limit long outdoor workouts.
+- **301–400 (Very Poor)** & **401–500 (Severe)**: Heavy smog — stay indoors when possible, wear an N95 mask outside, and keep windows closed.
         """)
 
-    with st.expander("Q2: Why LightGBM instead of LSTM or Prophet?"):
+    with st.expander("Q2: What is PM2.5 and PM10 (smoke vs. dust)?"):
         st.markdown("""
-**Answer:**
-
-Three decisive reasons:
-
-1. **Training speed**: LightGBM trains the AirSense 48-hour model in < 2 seconds on a
-   laptop CPU. LSTM requires GPU or tens of minutes of CPU training for the same window.
-   For a live capstone viva demo, instant retraining is critical.
-
-2. **Tabular feature richness**: AQI is not a pure time series — it depends on
-   day-of-week, hour-of-day, season, and cross-pollutant ratios. LightGBM handles
-   heterogeneous tabular features natively via decision trees; LSTM requires manual
-   feature engineering or attention mechanisms.
-
-3. **Explainability via SHAP**: LightGBM's built-in TreeSHAP gives per-prediction
-   feature attributions (shown in the 🔮 Forecast tab). LSTM is a black-box; SHAP
-   values for LSTM require surrogate model approximation.
-
-**vs Prophet**: Prophet is excellent for business time series with strong weekly
-seasonality (e.g., web traffic). AQI is driven by real-time meteorological events
-(wind speed, inversion layers) that Prophet cannot model without custom regressors.
-Our walk-forward RMSE of **7.61 AQI** vs Persistence baseline **14.3 AQI** proves
-LightGBM generalises better.
+Both are tiny airborne particles measured in micrograms per cubic meter (µg/m³), smaller than the width of a human hair:
+- **PM2.5 (Fine Smoke Particles)**: Ultra-tiny particles from vehicle exhaust, factories, and burning trash/crops. Because they are so small, they can travel deep into your lungs and bloodstream.
+- **PM10 (Coarse Dust)**: Slightly larger particles from road dust, construction sites, and wind-blown soil. They usually irritate your nose, eyes, and throat.
+- **Why AirSense tracks their ratio**: If most particles are PM2.5 (ratio > 0.60), **traffic & smoke** are the main culprit; if PM10 dominates (< 0.40), **road or construction dust** is to blame.
         """)
 
-    with st.expander("Q3: Why RAG instead of direct prompting or fine-tuning?"):
+    with st.expander("Q3: Why do Google, Apple Weather, and AirSense sometimes show different numbers?"):
         st.markdown("""
-**Answer:**
-
-**Direct prompting** (sending raw AQI numbers to the LLM) fails because:
-- `llama3.2:3b` has no knowledge of CPCB NAAQS threshold values or the latest
-  WHO 2021 PM2.5 guideline (5 µg/m³ annual mean).
-- The LLM cannot perform real-time arithmetic; it hallucinates specific numbers.
-
-**Fine-tuning** would require:
-- A labelled dataset of thousands of AQI → advisory pairs.
-- A GPU and days of training; not feasible on a student laptop.
-- Re-training every time CPCB updates guidelines.
-
-**RAG (Retrieval-Augmented Generation)** solves all three problems:
-- A ChromaDB vector store indexes the official CPCB NAAQS PDF and WHO guidelines.
-- At query time, the top-3 relevant chunks (by cosine similarity) are injected into
-  the prompt as authoritative context.
-- The LLM synthesises a grounded, citation-linked response — not a hallucination.
-- Updating guidelines = re-embedding one document, not re-training the model.
+Three simple reasons explain why two apps rarely match to the exact digit:
+1. **Different Country Scales**: AirSense uses **India's official CPCB scale** (made for Indian cities), whereas apps like IQAir often default to the stricter **US EPA scale**.
+2. **Instant vs. 24-Hour Average**: Consumer weather apps often show a fast 1-hour snapshot, while official Indian compliance uses a smoother **24-hour average**.
+3. **Street Sensor vs. Area Estimate**: Ground stations measure one street corner, while satellite/weather grids average a ~45 km region.
         """)
 
-    with st.expander("Q4: How does the system handle sensor disconnection in real-time?"):
+    with st.expander("Q4: How does the 48-hour AI forecast work?"):
         st.markdown("""
-**Answer:**
+Instead of guessing, AirSense uses a trained **LightGBM** machine-learning model that studies three clues:
+- **Recent trend**: How fast air quality has been rising or falling over the past 24–48 hours.
+- **Daily rhythm**: Rush-hour traffic peaks and cooler nighttime hours when air traps pollution near the ground.
+- **Cross-pollutant mix**: How PM2.5, PM10, and other gases move together in each city.
 
-AirSense implements a **three-layer resilience strategy**:
-
-**Layer 1 — Pydantic Validation** (`consumer/validate.py`):
-Every Kafka message is parsed through `AQIReading` before DB insert.
-Out-of-range values (AQI > 500, PM2.5 > 999 µg/m³) or future timestamps
-(> 2 hours ahead) are rejected and written to `aqi_validation_errors` with
-the full error payload. The pipeline never crashes — it logs and continues.
-
-**Layer 2 — Open-Meteo Hybrid Fallback** (Phase 5):
-If the WAQI API returns stale data (>2 hours old) or fails, `fetch_aqi.py` falls back to
-Open-Meteo's global atmospheric air-quality API. It ingests hourly chemical transport
-pollutant concentrations (PM2.5, PM10, NO2, CO, SO2, O3) simulated by the ECMWF CAMS
-IFS-AER model on a ~45 km grid. AirSense normalizes units (converting CO from µg/m³ to mg/m³)
-and calculates both CPCB NAQI and indicative AQI, transparently badging the source as
-`🛰️ Model Est. (CAMS Global ~45km)` so examiners know it is a model simulation.
-
-**Layer 3 — Offline Replay Mode** (Phase 8):
-If both WAQI and Open-Meteo are unavailable (full network outage),
-`fetch_aqi_replay.py` reads the 7-day backup CSV, slides timestamps forward
-so the most recent reading maps to 1 hour ago, and writes to TimescaleDB directly.
-The dashboard shows a 📼 REPLAY MODE ACTIVE banner.
-This guarantees the viva demo never shows an empty dashboard even with no internet.
+This lets it project the next **48 hours** of air quality so you can plan outdoor activities or spot upcoming smog spikes early.
         """)
 
-    with st.expander("Q5: Why does AirSense / CPCB report a different AQI from Google, Apple, or IQAir?"):
-        st.markdown(r"""
-**Examiner Answer:**
+    with st.expander("Q5: What does 'Replay Mode' mean if I see it at the top?"):
+        st.markdown("""
+If your computer is offline or live weather servers are temporarily unreachable, AirSense automatically switches to **Replay Mode** using its saved 7-day backup dataset shifted to the present time. That way, every chart, forecast, and 3D lab still works smoothly during demonstrations without showing blank error screens.
+        """)
 
-Air quality index discrepancies across public consumer apps and government monitors stem from **three fundamental scientific reasons**:
+    with st.expander("Q6: How do I know the AI health advice isn't making things up?"):
+        st.markdown("""
+Our AI advisor uses **RAG (Retrieval-Augmented Generation)**: before writing a single word of advice, it looks up verified passages from **official CPCB and WHO health guidelines** stored in a local knowledge base, then combines those rules with your city's exact live numbers — running 100% locally via Ollama without relying on generic internet guesses.
+        """)
 
-1. **Different Mathematical Breakpoint Scales**:
-   - **India CPCB NAQI (2014)**: Calibrated for South Asian baseline pollution. For PM2.5, concentrations up to 30 µg/m³ are *Good* (0-50) and up to 60 µg/m³ are *Satisfactory* (51-100).
-   - **US EPA AQI (2024 revision)**: Significantly stricter. PM2.5 Moderate ceiling was tightened to 35.4 µg/m³. At 35 µg/m³, US EPA gives AQI ~99 (*Moderate*), whereas Indian CPCB gives AQI 58 (*Satisfactory*).
-   - **Platform Conventions**: IQAir defaults to US EPA AQI worldwide; Google supports 70+ localized national AQIs as well as a Universal AQI; Apple Weather utilizes BreezoMeter atmospheric algorithms.
+    with st.expander("🎓 Technical Architecture Q&A (For Examiners)", expanded=False):
+        st.markdown(f"""
+**1. Why TimescaleDB instead of MongoDB or plain PostgreSQL?**
+TimescaleDB is a PostgreSQL extension purpose-built for time-series ingestion (~6 rows/hour continuously across monitored cities). It partitions readings into **hypertable chunks** by time range so recent queries only scan relevant chunks, supports full SQL `JOIN`s between readings and forecasts (unlike InfluxDB Flux), and provides continuous aggregates (`aqi_hourly_summary`) for fast 48-hour lookups without ODM overhead.
 
-2. **Averaging Period & Data Completeness Gates**:
-   - Official Indian CPCB NAQI is a **24-hour running arithmetic mean** requiring at least 16 valid hourly readings ($\ge 6$ hours for 8h CO/O3).
-   - Commercial smartphone apps frequently display **1-hour instantaneous snapshots** or NowCast weighted values, which fluctuate much faster than official 24-hour compliance figures.
+**2. Why LightGBM instead of LSTM or Prophet?**
+- **Speed**: Trains the 48-hour model in `< 2` seconds on a laptop CPU (crucial for live retraining vs. GPU-heavy LSTMs).
+- **Tabular features**: Natively handles hour-of-day, day-of-week, lag rolling windows, and pollutant ratios (`PM2.5/PM10`).
+- **Explainability**: Built-in **TreeSHAP** exposes exact feature attributions in the 48-Hour Forecast view, achieving walk-forward **RMSE 7.61 AQI** vs. **14.3 AQI** for the Persistence baseline.
 
-3. **Physical CAAQMS Ground Sensors vs Grid Modeling**:
-   - Central coordinates (e.g. 23.0225, 72.5714 for Ahmedabad) identify an urban centroid, not a specific monitoring station.
-   - Ground stations (e.g. CAAQMS in Maninagar or DPCC in Delhi) measure real-time microclimate sensors.
-   - Atmospheric models (such as ECMWF CAMS on Open-Meteo) compute reanalysis on a ~45 km grid cell. AirSense explicitly badges physical sensors (`🏛️ Ground Station`) versus model estimates (`🛰️ Model Est.`).
+**3. Why RAG instead of direct prompting or fine-tuning?**
+Direct prompting fails because compact local models (`{configured_model}`) do not memorize updated CPCB NAAQS thresholds or WHO 2021 limits (5 µg/m³ annual / 15 µg/m³ 24h PM2.5), while fine-tuning requires labeled datasets and GPU retraining whenever rules change. With **ChromaDB RAG**, the top-3 cosine-similar guideline chunks are injected at query time so advisories remain grounded and updatable by simply re-embedding guidelines.
+
+**4. How does the system handle sensor disconnection in real time?**
+AirSense uses a **three-layer resilience strategy**:
+- **Layer 1 — Pydantic Validation** (`consumer/validate.py`): Rejects out-of-range spikes (`AQI > 500`, `PM2.5 > 999 µg/m³`) or future timestamps into `aqi_validation_errors` without crashing the consumer.
+- **Layer 2 — Open-Meteo Hybrid Fallback**: When WAQI data is stale (> 2h) or fails, ingestion falls back to Open-Meteo ECMWF CAMS IFS-AER (~45 km grid), normalizes units (e.g., CO µg/m³ to mg/m³), and labels provenance as `🛰️ Model Est. (CAMS Global ~45km)`.
+- **Layer 3 — Offline Replay Mode**: Shifts the 7-day backup CSV forward to current time and writes directly to TimescaleDB with a clear `📼 REPLAY MODE ACTIVE` banner.
+
+**5. Why do Google, Apple Weather, IQAir, and AirSense differ scientifically?**
+1. **Breakpoint conventions**: India's CPCB 2014 NAQI treats PM2.5 up to 60 µg/m³ as *Satisfactory* (51–100), whereas US EPA 2024 tightens *Moderate* at 35.4 µg/m³ (giving ~99 US AQI vs. ~58 CPCB at 35 µg/m³).
+2. **Averaging window**: Official CPCB NAQI requires a 24-hour running mean (`≥ 16` valid hourly readings; `≥ 6` hours for CO/O3), while consumer apps often surface 1-hour snapshots or NowCast.
+3. **Point vs. grid**: Ground CAAQMS stations measure localized street-level air while CAMS/BreezoMeter simulate ~45 km regional grids; AirSense badges `🏛️ Ground Station` vs. `🛰️ Model Est.` transparently.
         """)
 
     st.markdown("---")
     st.caption(
-        "🩺 AirSense Pipeline Health · Phase 10 — System Observability & Viva Polish · "
+        "🩺 AirSense Pipeline Health · AirSense Platform · System Health & Beginner Guide · "
         "M.Sc. Business Intelligence & Analytics Capstone 2026"
     )
 
