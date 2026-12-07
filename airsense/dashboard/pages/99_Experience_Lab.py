@@ -28,15 +28,18 @@ if str(AIRSENSE_ROOT) not in sys.path:
     sys.path.insert(0, str(AIRSENSE_ROOT))
 
 from dashboard.experience_lab_data import (  # noqa: E402
+    build_synced_current_frame,
     generate_news_bulletin_script,
     generate_qr_data_uri,
     get_crisis_replay_frames,
     get_lan_ip,
+    get_or_create_mobile_session_token,
     load_experience_lab_bundle,
     load_india_geojson_inline,
     load_three_js_inline,
     read_mobile_activity,
     simulate_policy_at_hour,
+    synthesize_offline_wav_cached,
 )
 
 # ── Page Configuration ────────────────────────────────────────────────────────
@@ -503,8 +506,12 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
   // Populate HUD & telemetry text safely
   document.getElementById("lungs-subtitle").textContent =
     LAB.city_name + " · " + LAB.time_label + " · Prominent: " + LAB.prominent_pollutant;
+  const baseAqiTitle =
+    LAB.data_status === "live"
+      ? "Live CPCB AQI"
+      : (LAB.data_status === "stale" ? "Stale DB AQI" : "Cached CPCB AQI");
   document.getElementById("hud-aqi-type").textContent =
-    LAB.hour_offset === 0 ? "Live CPCB AQI" : "Projected +" + LAB.hour_offset + "h AQI";
+    LAB.hour_offset === 0 ? baseAqiTitle : "Projected +" + LAB.hour_offset + "h AQI";
   document.getElementById("hud-aqi-dot").style.background = LAB.color;
   document.getElementById("hud-aqi-dot").style.boxShadow = "0 0 10px " + LAB.color;
   document.getElementById("hud-aqi-val").textContent = LAB.aqi + " · " + LAB.category;
@@ -844,27 +851,40 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
   hazeVeil.style.background =
     "linear-gradient(180deg, rgba(" + veilTint + "," + (veilAlpha * 0.72).toFixed(3) + ") 0%, rgba(" + veilTint + "," + veilAlpha + ") 100%)";
 
-  btnSkyline.addEventListener("click", () => {{
+  function stopWebcamTracks() {{
+    if (webcamStream) {{
+      try {{
+        webcamStream.getTracks().forEach((t) => t.stop());
+      }} catch (e) {{}}
+      webcamStream = null;
+    }}
+    webcamVideo.srcObject = null;
+    webcamVideo.style.display = "none";
+    skyCanvas.style.display = "block";
     lensMode = "skyline";
     btnSkyline.classList.add("active");
     btnWebcam.classList.remove("active");
-    webcamVideo.style.display = "none";
-    skyCanvas.style.display = "block";
+    btnWebcam.textContent = "📷 Live Webcam";
+  }}
+
+  btnSkyline.addEventListener("click", () => {{
     webcamStatus.style.display = "none";
-    if (webcamStream) {{
-      webcamStream.getTracks().forEach((t) => t.stop());
-      webcamStream = null;
-    }}
+    stopWebcamTracks();
   }});
 
   btnWebcam.addEventListener("click", async () => {{
+    if (lensMode === "webcam") {{
+      webcamStatus.style.display = "none";
+      stopWebcamTracks();
+      return;
+    }}
     btnWebcam.classList.add("active");
     btnSkyline.classList.remove("active");
     webcamStatus.style.display = "none";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
       webcamStatus.textContent = "Webcam API unavailable in this browser context. Showing City Skyline.";
       webcamStatus.style.display = "block";
-      btnSkyline.click();
+      stopWebcamTracks();
       return;
     }}
     try {{
@@ -873,14 +893,19 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
       webcamVideo.style.display = "block";
       skyCanvas.style.display = "none";
       lensMode = "webcam";
+      btnWebcam.textContent = "⏹ Stop Camera";
     }} catch (err) {{
       webcamStatus.textContent = "Camera blocked or not detected (" + (err.name || "PermissionDenied") + "). Using City Skyline.";
       webcamStatus.style.display = "block";
-      btnSkyline.classList.add("active");
-      btnWebcam.classList.remove("active");
-      lensMode = "skyline";
+      stopWebcamTracks();
     }}
   }});
+
+  document.addEventListener("visibilitychange", () => {{
+    if (document.hidden) stopWebcamTracks();
+  }});
+  window.addEventListener("pagehide", stopWebcamTracks);
+  window.addEventListener("beforeunload", stopWebcamTracks);
 
   // Procedural Indian Urban Skyline geometry
   const buildings = [];
@@ -1156,12 +1181,18 @@ def _build_experience_html(three_js_code: str, state_payload: dict) -> str:
 """
 
 
-def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: dict) -> str:
-    """Build 100% offline 3D India Pollution Hologram + Diwali Crisis Time-Machine HTML."""
+def _build_hologram_html(
+    three_js_code: str,
+    geojson_str: str,
+    crisis_bundle: dict,
+    current_frame: dict,
+) -> str:
+    """Build 100% offline 3D India Pollution Hologram (Synced Current Status + Diwali Replay)."""
     safe_three_js = three_js_code.replace("</script>", "<\\/script>")
     # Validate/minify GeoJSON safely for inline script embedding
     safe_geojson = json.dumps(json.loads(geojson_str), separators=(",", ":"))
     safe_crisis = json.dumps(crisis_bundle, separators=(",", ":"))
+    safe_current = json.dumps(current_frame, separators=(",", ":"))
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -1414,6 +1445,35 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     border-radius: 50%;
     flex-shrink: 0;
   }}
+  .holo-mode-switch {{
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 7px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(34, 211, 238, 0.28);
+  }}
+  .holo-mode-btn {{
+    border: none;
+    outline: none;
+    cursor: pointer;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #94A3B8;
+    background: transparent;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+  }}
+  .holo-mode-btn.active {{
+    background: linear-gradient(135deg, #0284C7, #2563EB);
+    color: #FFFFFF;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.38);
+  }}
   .drag-chip {{
     position: absolute;
     top: 66px;
@@ -1441,6 +1501,10 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
       <div class="warroom-sub">
         <span id="hud-window-name"></span>
         <span class="avg-pill" id="hud-avg-aqi"></span>
+      </div>
+      <div class="holo-mode-switch">
+        <button type="button" class="holo-mode-btn active" id="btn-mode-current">📍 Current Status</button>
+        <button type="button" class="holo-mode-btn" id="btn-mode-diwali">🎆 Diwali Crisis Replay (48h)</button>
       </div>
     </div>
 
@@ -1485,8 +1549,9 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
 (function() {{
   const INDIA_GEO = {safe_geojson};
   const CRISIS = {safe_crisis};
+  const CURRENT_FRAME = {safe_current};
   const FRAMES = CRISIS.frames || [];
-  if (!FRAMES.length) return;
+  if (!FRAMES.length && !CURRENT_FRAME.cities) return;
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 1. SHARED GEOGRAPHIC PROJECTION (Centered on India lon=82.0, lat=22.5)
@@ -1659,7 +1724,9 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   // ═══════════════════════════════════════════════════════════════════════════
   const pillarEntries = [];
   const rayTargets = [];
-  const firstCities = FRAMES[0].cities || {{}};
+  const firstCities = (CURRENT_FRAME && CURRENT_FRAME.cities && Object.keys(CURRENT_FRAME.cities).length)
+    ? CURRENT_FRAME.cities
+    : (FRAMES[0] ? FRAMES[0].cities : {{}});
 
   Object.keys(firstCities).forEach((slug) => {{
     const c = firstCities[slug];
@@ -1769,6 +1836,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   // ═══════════════════════════════════════════════════════════════════════════
   // 4. IN-CANVAS STATE, PLAYBACK & POLICY MATH (ZERO STREAMLIT RERUNS)
   // ═══════════════════════════════════════════════════════════════════════════
+  let holoMode = "current"; // "current" (synced with Tab 1) or "diwali" (48h replay)
   let currentHour = 0;
   let policyPct = 0;
   let isPlaying = false;
@@ -1780,6 +1848,8 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   const elAnomalyBanner = document.getElementById("anomaly-banner");
   const elAnomalyText = document.getElementById("anomaly-text");
   const elBtnPlay = document.getElementById("btn-play");
+  const elBtnModeCurrent = document.getElementById("btn-mode-current");
+  const elBtnModeDiwali = document.getElementById("btn-mode-diwali");
   const elScrubber = document.getElementById("time-scrubber");
   const elScrubLabel = document.getElementById("scrub-hour-label");
   const elPolicySlider = document.getElementById("policy-slider");
@@ -1787,13 +1857,36 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
   const elPolicyBadge = document.getElementById("policy-impact-badge");
   const elTooltip = document.getElementById("city-tooltip");
 
-  elWindowName.textContent = CRISIS.window_label || "Diwali Crisis Replay (48h)";
+  function setHoloMode(mode) {{
+    holoMode = mode === "diwali" ? "diwali" : "current";
+    if (holoMode === "current") {{
+      isPlaying = false;
+      elBtnPlay.classList.remove("playing");
+      elBtnPlay.textContent = "▶ Play Diwali Crisis (10x)";
+      elBtnModeCurrent.classList.add("active");
+      elBtnModeDiwali.classList.remove("active");
+      elScrubber.disabled = true;
+      elScrubber.style.opacity = "0.45";
+      elWindowName.textContent = "Synced with Tab 1 Telemetry";
+    }} else {{
+      elBtnModeDiwali.classList.add("active");
+      elBtnModeCurrent.classList.remove("active");
+      elScrubber.disabled = false;
+      elScrubber.style.opacity = "1.0";
+      elWindowName.textContent = CRISIS.window_label || "Diwali Crisis Replay (48h)";
+    }}
+    syncFrameState();
+  }}
 
   function syncFrameState() {{
-    const frame = FRAMES[currentHour] || FRAMES[0];
+    const frame = holoMode === "current"
+      ? CURRENT_FRAME
+      : (FRAMES[currentHour] || FRAMES[0] || CURRENT_FRAME);
     elTimestamp.textContent = frame.timestamp_label;
     elScrubber.value = String(currentHour);
-    elScrubLabel.textContent = "Hr +" + String(currentHour).padStart(2, "0") + " / " + (FRAMES.length - 1);
+    elScrubLabel.textContent = holoMode === "current"
+      ? "Synced (Tab 1)"
+      : ("Hr +" + String(currentHour).padStart(2, "0") + " / " + Math.max(0, FRAMES.length - 1));
     elPolicyPctLabel.textContent = policyPct + "%";
 
     let sumRaw = 0;
@@ -1802,7 +1895,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     let topAnomaly = null;
 
     pillarEntries.forEach((p) => {{
-      const cityData = frame.cities[p.slug];
+      const cityData = (frame.cities || {{}})[p.slug];
       if (!cityData) return;
       const rawAqi = cityData.aqi;
       const adjAqi = policyPct > 0 ? evalPolicyCurve(cityData.policy_curve, policyPct) : rawAqi;
@@ -1821,7 +1914,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
       sumAdj += adjAqi;
       count += 1;
 
-      if (cityData.is_anomaly && adjAqi >= 280) {{
+      if (holoMode === "diwali" && cityData.is_anomaly && adjAqi >= 280) {{
         if (!topAnomaly || adjAqi > topAnomaly.aqi) {{
           topAnomaly = {{
             name: (cityData.display_name || p.displayName).toUpperCase(),
@@ -1856,7 +1949,19 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     }}
   }}
 
+  elBtnModeCurrent.addEventListener("click", () => setHoloMode("current"));
+  elBtnModeDiwali.addEventListener("click", () => setHoloMode("diwali"));
+
   elBtnPlay.addEventListener("click", () => {{
+    if (holoMode !== "diwali") {{
+      holoMode = "diwali";
+      elBtnModeDiwali.classList.add("active");
+      elBtnModeCurrent.classList.remove("active");
+      elScrubber.disabled = false;
+      elScrubber.style.opacity = "1.0";
+      elWindowName.textContent = CRISIS.window_label || "Diwali Crisis Replay (48h)";
+      currentHour = 0;
+    }}
     isPlaying = !isPlaying;
     if (isPlaying) {{
       if (currentHour >= FRAMES.length - 1) currentHour = 0;
@@ -1866,9 +1971,11 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
       elBtnPlay.classList.remove("playing");
       elBtnPlay.textContent = "▶ Play Diwali Crisis (10x)";
     }}
+    syncFrameState();
   }});
 
   elScrubber.addEventListener("input", (e) => {{
+    if (holoMode !== "diwali") setHoloMode("diwali");
     currentHour = parseInt(e.target.value, 10) || 0;
     syncFrameState();
   }});
@@ -1879,7 +1986,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     syncFrameState();
   }});
 
-  syncFrameState();
+  setHoloMode("current");
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 5. CUSTOM POINTER-DRAG ORBIT, ZOOM & RAYCAST HOVER TOOLTIP (NO OrbitControls)
@@ -1950,7 +2057,7 @@ def _build_hologram_html(three_js_code: str, geojson_str: str, crisis_bundle: di
     const elapsed = clock.elapsedTime;
 
     // 10x Crisis Replay Playback (~3 hours per second)
-    if (isPlaying) {{
+    if (holoMode === "diwali" && isPlaying && FRAMES.length > 0) {{
       playAccumulator += dt;
       if (playAccumulator >= 0.34) {{
         playAccumulator = 0;
@@ -2384,7 +2491,7 @@ def _build_tv_studio_html(bulletin: dict) -> str:
 <body>
 <div class="studio">
   <div class="studio-top">
-    <div class="live-badge"><span class="live-dot"></span>LIVE · AIRSENSE NEWS</div>
+    <div class="live-badge"><span class="live-dot"></span><span id="tv-live-label">LIVE · AIRSENSE NEWS</span></div>
     <div class="engine-chip" id="tv-engine"></div>
   </div>
 
@@ -2396,7 +2503,7 @@ def _build_tv_studio_html(bulletin: dict) -> str:
 
     <div class="lower-third" id="lower-third">
       <div>
-        <div class="lt-k">Focus Hub · CPCB Live</div>
+        <div class="lt-k" id="lt-hub-k">Focus Hub · CPCB Live</div>
         <div class="lt-v" id="lt-city-aqi"></div>
         <div class="lt-sub" id="lt-pm"></div>
       </div>
@@ -2428,16 +2535,39 @@ def _build_tv_studio_html(bulletin: dict) -> str:
   </div>
 
   <div class="ticker-wrap">
-    <div class="ticker-tag">BREAKING AIRSENSE ALERT</div>
+    <div class="ticker-tag" id="ticker-tag">AIRSENSE BRIEFING</div>
     <div class="ticker-track">
       <div class="ticker-scroll" id="ticker-text"></div>
     </div>
   </div>
 </div>
 
+<audio id="bulletinAudio" preload="auto"></audio>
 <script>
 (function() {{
   const B = {bulletin_json};
+  const audioEl = document.getElementById("bulletinAudio");
+  const hasWavAudio = Boolean(B.audio_wav_uri && B.audio_wav_uri.startsWith("data:audio/wav;base64,"));
+  if (hasWavAudio) {{
+    audioEl.src = B.audio_wav_uri;
+  }}
+
+  const statusLabelEl = document.getElementById("tv-live-label");
+  const hubK = document.getElementById("lt-hub-k");
+  const tickerTag = document.getElementById("ticker-tag");
+  if (B.data_status === "live") {{
+    statusLabelEl.textContent = "LIVE · AIRSENSE NEWS";
+    hubK.textContent = "Focus Hub · CPCB Live";
+    tickerTag.textContent = "BREAKING AIRSENSE ALERT";
+  }} else if (B.data_status === "stale") {{
+    statusLabelEl.textContent = "STALE DB BRIEFING · " + (B.last_updated_label || "CACHED");
+    hubK.textContent = "Focus Hub · Stale DB Sync";
+    tickerTag.textContent = "STALE DB BRIEFING";
+  }} else {{
+    statusLabelEl.textContent = "DEMO BRIEFING · OFFLINE SNAPSHOT";
+    hubK.textContent = "Focus Hub · Cached Snapshot";
+    tickerTag.textContent = "DEMO BRIEFING · OFFLINE";
+  }}
 
   document.getElementById("tv-engine").textContent = B.engine_label || "Broadcast Engine";
   document.getElementById("lower-third").style.borderLeftColor = B.color || "#EF4444";
@@ -2447,7 +2577,7 @@ def _build_tv_studio_html(bulletin: dict) -> str:
     "PM2.5: " + B.pm25 + " µg/m³ · " + (B.prominent_pollutant || "PM2.5");
   document.getElementById("lt-peak").textContent = "AQI " + B.peak_aqi;
   document.getElementById("lt-peak-time").textContent = "Window: " + (B.peak_time || "Next 48h");
-  document.getElementById("lt-win").textContent = B.safest_window || "Today 2:00 PM – 4:00 PM";
+  document.getElementById("lt-win").textContent = B.safest_window || "2:00 PM – 4:00 PM IST";
   document.getElementById("lt-cigs").textContent = (B.cigs || 0) + " Cigarettes / Day Eq.";
   document.getElementById("ticker-text").textContent = (B.headlines || []).join("   •   ");
 
@@ -2493,6 +2623,13 @@ def _build_tv_studio_html(bulletin: dict) -> str:
     }});
   }}
 
+  function fmtSec(s) {{
+    const n = Math.max(0, Math.floor(s || 0));
+    const mm = String(Math.floor(n / 60)).padStart(2, "0");
+    const ss = String(n % 60).padStart(2, "0");
+    return mm + ":" + ss;
+  }}
+
   function resetBroadcastUI() {{
     isBroadcasting = false;
     if (wordTimer) {{ clearInterval(wordTimer); wordTimer = null; }}
@@ -2503,14 +2640,54 @@ def _build_tv_studio_html(bulletin: dict) -> str:
       b.style.height = (5 + (i % 3) * 3) + "px";
     }});
     wordSpans.forEach((sp) => sp.classList.remove("active", "spoken"));
-    timerEl.textContent = "00:00 / 00:30";
+    const totalSec = (hasWavAudio && isFinite(audioEl.duration) && audioEl.duration > 0)
+      ? audioEl.duration : 30;
+    timerEl.textContent = "00:00 / " + fmtSec(totalSec);
   }}
 
   function stopBroadcast() {{
+    if (hasWavAudio) {{
+      try {{
+        audioEl.pause();
+        audioEl.currentTime = 0;
+      }} catch (e) {{}}
+    }}
     if ("speechSynthesis" in window) {{
       try {{ window.speechSynthesis.cancel(); }} catch (e) {{}}
     }}
     resetBroadcastUI();
+  }}
+
+  audioEl.addEventListener("loadedmetadata", () => {{
+    if (!isBroadcasting && isFinite(audioEl.duration) && audioEl.duration > 0) {{
+      timerEl.textContent = "00:00 / " + fmtSec(audioEl.duration);
+    }}
+  }});
+
+  audioEl.addEventListener("ended", () => {{
+    if (isBroadcasting) stopBroadcast();
+  }});
+
+  function startVisualEqualizer(useAudioProgress) {{
+    eqTimer = setInterval(() => {{
+      const t = Date.now() * 0.008;
+      eqBars.forEach((b, i) => {{
+        const h = 8 + Math.abs(Math.sin(t + i * 0.55) * Math.cos(t * 0.6 + i)) * 28;
+        b.style.height = Math.round(h) + "px";
+      }});
+      if (useAudioProgress && hasWavAudio && isFinite(audioEl.duration) && audioEl.duration > 0) {{
+        const cur = audioEl.currentTime;
+        const dur = audioEl.duration;
+        timerEl.textContent = fmtSec(cur) + " / " + fmtSec(dur);
+        const prog = Math.min(0.999, Math.max(0, cur / dur));
+        const targetIdx = Math.min(wordSpans.length - 1, Math.floor(prog * wordSpans.length));
+        wordIdx = targetIdx;
+        highlightWord(targetIdx);
+      }} else {{
+        const sec = Math.min(30, Math.floor((Date.now() - startTimeMs) / 1000));
+        timerEl.textContent = fmtSec(sec) + " / 00:30";
+      }}
+    }}, 80);
   }}
 
   function startBroadcast() {{
@@ -2518,22 +2695,32 @@ def _build_tv_studio_html(bulletin: dict) -> str:
     isBroadcasting = true;
     wordIdx = 0;
     startTimeMs = Date.now();
-    eqStatus.textContent = "ON AIR · SPEAKING LIVE";
+    eqStatus.textContent = "ON AIR · SPEAKING";
     eqStatus.classList.add("speaking");
     highlightWord(0);
 
-    // Equalizer animation
-    eqTimer = setInterval(() => {{
-      const t = Date.now() * 0.008;
-      eqBars.forEach((b, i) => {{
-        const h = 8 + Math.abs(Math.sin(t + i * 0.55) * Math.cos(t * 0.6 + i)) * 28;
-        b.style.height = Math.round(h) + "px";
-      }});
-      const sec = Math.min(30, Math.floor((Date.now() - startTimeMs) / 1000));
-      timerEl.textContent = "00:" + String(sec).padStart(2, "0") + " / 00:30";
-    }}, 85);
+    if (hasWavAudio) {{
+      audioEl.playbackRate = speechRate;
+      audioEl.currentTime = 0;
+      startVisualEqualizer(true);
+      const playPromise = audioEl.play();
+      if (playPromise && typeof playPromise.catch === "function") {{
+        playPromise.catch(() => {{
+          // Autoplay blocked in headless mode without gesture: keep visual captions progressing
+          const stepMs = Math.round(380 / speechRate);
+          wordTimer = setInterval(() => {{
+            if (!isBroadcasting) return;
+            wordIdx += 1;
+            if (wordIdx >= wordSpans.length) {{ stopBroadcast(); return; }}
+            highlightWord(wordIdx);
+          }}, stepMs);
+        }});
+      }}
+      return;
+    }}
 
-    // Fallback synchronized caption stepper (works even if browser TTS is muted)
+    // Fallback: Web Speech API + synchronized caption stepper if WAV unavailable
+    startVisualEqualizer(false);
     const stepMs = Math.round(380 / speechRate);
     wordTimer = setInterval(() => {{
       if (!isBroadcasting) return;
@@ -2545,28 +2732,15 @@ def _build_tv_studio_html(bulletin: dict) -> str:
       highlightWord(wordIdx);
     }}, stepMs);
 
-    // Offline Web Speech API TTS
     if ("speechSynthesis" in window) {{
       try {{
         const utter = new SpeechSynthesisUtterance(B.script || "");
         utter.rate = speechRate;
         utter.pitch = 1.0;
         utter.lang = "en-IN";
-        utter.onboundary = (ev) => {{
-          if (typeof ev.charIndex === "number" && B.script) {{
-            const prefix = B.script.slice(0, ev.charIndex).trim();
-            const approxIdx = prefix ? prefix.split(/\\s+/).length : 0;
-            wordIdx = Math.min(wordSpans.length - 1, approxIdx);
-            highlightWord(wordIdx);
-          }}
-        }};
-        utter.onend = () => {{
-          if (isBroadcasting) stopBroadcast();
-        }};
+        utter.onend = () => {{ if (isBroadcasting) stopBroadcast(); }};
         window.speechSynthesis.speak(utter);
-      }} catch (e) {{
-        // Visual caption fallback continues cleanly
-      }}
+      }} catch (e) {{}}
     }}
   }}
 
@@ -2575,7 +2749,11 @@ def _build_tv_studio_html(bulletin: dict) -> str:
   btnSpeed.addEventListener("click", () => {{
     speechRate = speechRate === 1.0 ? 1.15 : 1.0;
     btnSpeed.textContent = "Speed: " + speechRate.toFixed(2).replace(/\\.00$/, ".0") + "x";
-    if (isBroadcasting) startBroadcast();
+    if (hasWavAudio) {{
+      audioEl.playbackRate = speechRate;
+    }} else if (isBroadcasting) {{
+      startBroadcast();
+    }}
   }});
 }})();
 </script>
@@ -2589,30 +2767,33 @@ def main() -> None:
         st.session_state.exp_lab_mode = 0
 
     active_mode = st.session_state.exp_lab_mode
-    bundle = load_experience_lab_bundle() if active_mode == 0 else None
+    bundle = load_experience_lab_bundle()
+    data_status = str(bundle.get("data_status") or "offline")
+    last_updated_label = str(bundle.get("last_updated_label") or "Offline Demo Snapshot")
     crisis_bundle = get_crisis_replay_frames() if active_mode == 1 else None
 
+    # Honest data-freshness top status pill across all 3 tabs
+    if data_status == "live":
+        pill_cls = "source-pill"
+        pill_text = "🟢 Live TimescaleDB"
+    elif data_status == "stale":
+        pill_cls = "source-pill offline"
+        pill_text = f"🟡 Stale DB ({last_updated_label.replace('Last DB Sync: ', '')})"
+    else:
+        pill_cls = "source-pill offline"
+        pill_text = "🟡 Offline Demo Snapshot"
+
     # ── Top Sci-Fi Header ─────────────────────────────────────────────────────
-    if active_mode == 1 and crisis_bundle is not None:
-        is_live = crisis_bundle.get("source_mode") == "live_db_crisis_window"
-        pill_cls = "source-pill" if is_live else "source-pill offline"
-        pill_text = "🟢 Live DB Peak 48h" if is_live else "🟡 Offline Diwali Snapshot"
+    if active_mode == 1:
         phase_badge = "3D WAR ROOM"
-        sub_text = "100% Offline GeoJSON 3D India Pollution Hologram &amp; Diwali Crisis Time-Machine"
-    elif active_mode == 0 and bundle is not None:
-        is_live = bundle.get("source_mode") == "live_timescaledb"
-        pill_cls = "source-pill" if is_live else "source-pill offline"
-        pill_text = "🟢 Live TimescaleDB + LightGBM" if is_live else "🟡 Offline Cached Snapshot"
+        sub_text = "100% Offline GeoJSON 3D India Pollution Hologram (Synced Current Status + Diwali Replay)"
+    elif active_mode == 0:
         phase_badge = "BIO-IMPACT ENGINE"
         sub_text = "Real-Time Bio-Impact Visualization &amp; Atmospheric Smog Reality Engine"
     elif active_mode == 2:
-        pill_cls = "source-pill"
-        pill_text = "🟢 Offline Broadcast + LAN QR"
         phase_badge = "BROADCAST &amp; MOBILE"
-        sub_text = "30-Sec AI TV Breaking News Anchor &amp; Scan-to-Breathe Citizen Companion"
+        sub_text = "30-Sec Offline WAV AI TV Anchor &amp; Secured Scan-to-Breathe Citizen Companion"
     else:
-        pill_cls = "source-pill offline"
-        pill_text = "🟡 Standby"
         phase_badge = "EXPERIENCE LAB"
         sub_text = "Interactive Environmental Showcase"
 
@@ -2723,6 +2904,7 @@ def main() -> None:
             hour_offset=hour_offset,
             veh_curb=veh_curb,
             dust_curb=dust_curb,
+            data_status=data_status,
         )
 
         three_js_inline = load_three_js_inline()
@@ -2732,11 +2914,17 @@ def main() -> None:
     elif active_mode == 1:
         three_js_inline = load_three_js_inline()
         india_geojson_inline = load_india_geojson_inline()
-        holo_html = _build_hologram_html(three_js_inline, india_geojson_inline, crisis_bundle)
+        current_frame = build_synced_current_frame((bundle or {}).get("cities", {}))
+        holo_html = _build_hologram_html(
+            three_js_inline,
+            india_geojson_inline,
+            crisis_bundle,
+            current_frame,
+        )
         components.html(holo_html, height=660, scrolling=False)
 
     else:
-        bundle_p3 = load_experience_lab_bundle()
+        bundle_p3 = bundle
         cities_p3 = bundle_p3.get("cities", {})
         city_opts = ["Worst City Auto"] + sorted(
             [cities_p3[s].get("city_display_name", s.title()) for s in cities_p3.keys()]
@@ -2768,16 +2956,23 @@ def main() -> None:
             focus_slug = None if focus_choice == "Worst City Auto" else slug_lookup.get(focus_choice)
             cache_key = f"tv_bulletin_{focus_slug or 'auto'}"
             if refresh_tv or cache_key not in st.session_state:
-                st.session_state[cache_key] = generate_news_bulletin_script(focus_slug, bundle=bundle_p3)
+                bulletin_obj = generate_news_bulletin_script(focus_slug, bundle=bundle_p3)
+                bulletin_obj["audio_wav_uri"] = synthesize_offline_wav_cached(bulletin_obj["script"])
+                st.session_state[cache_key] = bulletin_obj
+            elif "audio_wav_uri" not in st.session_state[cache_key]:
+                st.session_state[cache_key]["audio_wav_uri"] = synthesize_offline_wav_cached(
+                    st.session_state[cache_key]["script"]
+                )
 
             tv_html = _build_tv_studio_html(st.session_state[cache_key])
             components.html(tv_html, height=600, scrolling=False)
 
         # ── RIGHT COLUMN: Scan-to-Breathe Teacher Phone QR & Live Preview ────
         with col_qr:
+            session_token = get_or_create_mobile_session_token()
             server_live = _ensure_mobile_server_running(8000)
             lan_ip = get_lan_ip()
-            default_mobile_url = f"http://{lan_ip}:8000"
+            default_mobile_url = f"http://{lan_ip}:8000/?token={session_token}"
 
             hdr_l, hdr_r = st.columns([1.3, 0.7])
             with hdr_l:
@@ -2811,7 +3006,9 @@ def main() -> None:
                     key="mobile_tunnel_url",
                 ).strip()
 
-            qr_target_url = custom_tunnel_url or default_mobile_url
+            base_custom = custom_tunnel_url.rstrip("/")
+            qr_target_url = f"{base_custom}/?token={session_token}" if base_custom else default_mobile_url
+            preview_url = f"http://127.0.0.1:8000/?token={session_token}"
             qr_uri = generate_qr_data_uri(qr_target_url)
             qr_b64 = qr_uri.split(",", 1)[1]
             qr_bytes = base64.b64decode(qr_b64)
@@ -2852,11 +3049,11 @@ def main() -> None:
             )
             if preview_on:
                 st.markdown(
-                    """
+                    f"""
                     <div style="max-width:340px; margin:6px auto 0 auto; padding:10px; border-radius:26px;
                                 background:#020617; border:3px solid #334155; box-shadow:0 14px 34px rgba(0,0,0,0.65);">
                         <div style="width:64px; height:5px; border-radius:999px; background:#334155; margin:0 auto 8px auto;"></div>
-                        <iframe src="http://127.0.0.1:8000/"
+                        <iframe src="{preview_url}"
                                 style="width:100%; height:440px; border:none; border-radius:16px; background:#060911;"></iframe>
                     </div>
                     """,

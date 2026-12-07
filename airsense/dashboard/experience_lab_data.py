@@ -13,13 +13,17 @@ rag.health_advisor) without modifying any existing project files. Provides:
 
 from __future__ import annotations
 
+import base64
 import difflib
 import json
 import logging
 import os
 import re
+import secrets
 import socket
+import subprocess
 import sys
+import tempfile
 import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -84,6 +88,7 @@ ASSETS_DIR = AIRSENSE_ROOT / "assets"
 FALLBACK_SNAPSHOT_PATH = ASSETS_DIR / "fallback_snapshot.json"
 DIWALI_SNAPSHOT_PATH = ASSETS_DIR / "diwali_replay_snapshot.json"
 MOBILE_ACTIVITY_PATH = ASSETS_DIR / "mobile_activity.json"
+MOBILE_SESSION_PATH = ASSETS_DIR / "mobile_session.json"
 THREE_JS_PATH = ASSETS_DIR / "three.min.js"
 INDIA_GEOJSON_PATH = ASSETS_DIR / "india_states.geojson"
 
@@ -262,15 +267,36 @@ def _format_hour_ist(dt_ist: datetime) -> str:
     return f"{h12}:{dt_ist.strftime('%M %p')}"
 
 
+def _format_window_label(start_dt: datetime, end_dt: datetime) -> str:
+    """Format safest 2h window with explicit calendar date + day + IST range."""
+    date_part = start_dt.strftime("%a, %d %b")
+    return f"{date_part} · {_format_hour_ist(start_dt)} – {_format_hour_ist(end_dt)} IST"
+
+
+def _best_2h_pair(rows: list[dict[str, Any]]) -> tuple[int, float]:
+    best_idx = 0
+    best_avg = float("inf")
+    for idx in range(len(rows) - 1):
+        a1 = _safe_float(rows[idx].get("predicted_aqi"), 9999.0)
+        a2 = _safe_float(rows[idx + 1].get("predicted_aqi"), 9999.0)
+        pair_avg = 0.5 * (a1 + a2)
+        if pair_avg < best_avg:
+            best_avg = pair_avg
+            best_idx = idx
+    return (best_idx, best_avg)
+
+
 def compute_safest_2h_window(forecast_rows: list[dict[str, Any]]) -> dict[str, Any]:
     """
     Find the 2 consecutive forecast hours with the lowest predicted AQI.
-    Returns a dict with label (e.g. 'Today 2:00 PM – 4:00 PM'), avg_aqi, and start_hour.
+    Returns a dict with exact calendar date + time label (e.g. 'Tue, 08 Dec · 1:00 PM – 3:00 PM IST'),
+    avg_aqi, date_str, and start_idx.
     """
     if not forecast_rows:
         return {
             "label": "Forecast Pending",
             "avg_aqi": None,
+            "date_str": "",
             "start_idx": 0,
         }
 
@@ -278,59 +304,99 @@ def compute_safest_2h_window(forecast_rows: list[dict[str, Any]]) -> dict[str, A
         dt = _parse_dt_ist(forecast_rows[0].get("forecast_time")) or datetime.now(IST)
         end_dt = dt + timedelta(hours=2)
         return {
-            "label": f"{_format_hour_ist(dt)} – {_format_hour_ist(end_dt)}",
+            "label": _format_window_label(dt, end_dt),
             "avg_aqi": round(_safe_float(forecast_rows[0].get("predicted_aqi"))),
+            "date_str": dt.strftime("%a, %d %b"),
             "start_idx": 0,
         }
 
-    best_idx = 0
-    best_avg = float("inf")
-    for idx in range(len(forecast_rows) - 1):
-        a1 = _safe_float(forecast_rows[idx].get("predicted_aqi"), 9999.0)
-        a2 = _safe_float(forecast_rows[idx + 1].get("predicted_aqi"), 9999.0)
-        pair_avg = 0.5 * (a1 + a2)
-        if pair_avg < best_avg:
-            best_avg = pair_avg
-            best_idx = idx
-
+    best_idx, best_avg = _best_2h_pair(forecast_rows)
     start_dt = _parse_dt_ist(forecast_rows[best_idx].get("forecast_time"))
     if start_dt is None:
         start_dt = datetime.now(IST) + timedelta(hours=best_idx + 1)
     end_dt = start_dt + timedelta(hours=2)
 
-    now_ist = datetime.now(IST).date()
-    if start_dt.date() == now_ist:
-        day_prefix = "Today"
-    elif start_dt.date() == (now_ist + timedelta(days=1)):
-        day_prefix = "Tomorrow"
-    else:
-        day_prefix = start_dt.strftime("%b %d")
-
-    label = f"{day_prefix} {_format_hour_ist(start_dt)} – {_format_hour_ist(end_dt)}"
     return {
-        "label": label,
+        "label": _format_window_label(start_dt, end_dt),
         "avg_aqi": round(best_avg),
+        "date_str": start_dt.strftime("%a, %d %b"),
         "start_idx": best_idx,
     }
 
 
-def _synthesize_fallback_forecast(base_aqi: float, now_utc: datetime | None = None) -> list[dict[str, Any]]:
-    """Build a realistic 48-hour diurnal AQI curve around base_aqi for offline fallback."""
+def compute_tomorrow_safest_window(forecast_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    Find the safest 2 consecutive forecast hours specifically on tomorrow's IST calendar date.
+    """
+    tomorrow_date = datetime.now(IST).date() + timedelta(days=1)
+    tomorrow_rows: list[dict[str, Any]] = []
+    for row in forecast_rows or []:
+        dt = _parse_dt_ist(row.get("forecast_time"))
+        if dt is not None and dt.date() == tomorrow_date:
+            tomorrow_rows.append(row)
+
+    if len(tomorrow_rows) >= 2:
+        best_idx, best_avg = _best_2h_pair(tomorrow_rows)
+        start_dt = _parse_dt_ist(tomorrow_rows[best_idx].get("forecast_time"))
+        end_dt = start_dt + timedelta(hours=2)
+        return {
+            "label": _format_window_label(start_dt, end_dt),
+            "avg_aqi": round(best_avg),
+            "date_str": start_dt.strftime("%a, %d %b"),
+            "start_idx": best_idx,
+        }
+    return compute_safest_2h_window(forecast_rows)
+
+
+# Distinct city diurnal dispersion profiles (trough_hour_ist, trough_drop, peak_hour_ist, peak_rise)
+_CITY_DIURNAL_PROFILES: dict[str, tuple[float, float, float, float]] = {
+    "bengaluru": (11.5, 0.24, 21.5, 0.14),   # 11:00 AM - 1:00 PM IST plateau breeze
+    "gandhinagar": (12.5, 0.22, 22.0, 0.13), # 12:00 PM - 2:00 PM IST solar mixing
+    "ahmedabad": (13.5, 0.23, 22.5, 0.16),   # 1:00 PM - 3:00 PM IST midday convective mixing
+    "mumbai": (14.5, 0.25, 23.5, 0.15),      # 2:00 PM - 4:00 PM IST coastal sea-breeze
+    "delhi": (15.5, 0.22, 23.0, 0.19),       # 3:00 PM - 5:00 PM IST late-afternoon thermal window
+    "pune": (16.5, 0.24, 21.0, 0.15),        # 4:00 PM - 6:00 PM IST Deccan afternoon breeze
+}
+
+
+def _synthesize_fallback_forecast(
+    base_aqi: float,
+    city_slug: str = "delhi",
+    now_utc: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Build a realistic 48-hour diurnal AQI curve with distinct per-city
+    meteorological troughs so every city has its own safest 2-hour window.
+    """
     import math
+
+    trough_hr, drop_amp, peak_hr, rise_amp = _CITY_DIURNAL_PROFILES.get(
+        (city_slug or "").lower(),
+        (14.0, 0.21, 22.5, 0.15),
+    )
 
     anchor = (now_utc or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
     rows: list[dict[str, Any]] = []
     for h in range(1, 49):
         ts = anchor + timedelta(hours=h)
-        ist_hour = ts.astimezone(IST).hour
-        # Diurnal urban pattern: cleaner mid-afternoon (~14:00), higher late-evening/morning peak
-        diurnal = -0.18 * math.sin((ist_hour - 8) * math.pi / 12.0) + 0.08 * math.cos((ist_hour - 22) * math.pi / 12.0)
-        pred = max(18.0, min(490.0, base_aqi * (1.0 + diurnal)))
+        ist_hr = float(ts.astimezone(IST).hour)
+
+        # Circular hour distance to trough & peak
+        d_trough = min(abs(ist_hr - trough_hr), 24.0 - abs(ist_hr - trough_hr))
+        d_peak = min(abs(ist_hr - peak_hr), 24.0 - abs(ist_hr - peak_hr))
+
+        trough_term = -drop_amp * math.exp(-((d_trough / 2.2) ** 2))
+        peak_term = rise_amp * math.exp(-((d_peak / 3.0) ** 2))
+        morning_rush = 0.09 * math.exp(-(((min(abs(ist_hr - 8.5), 24.0 - abs(ist_hr - 8.5))) / 2.0) ** 2))
+        # Slight day-2 variance so 48h progression feels organic
+        day_drift = 0.02 * math.sin(h * 0.22)
+
+        pred = max(18.0, min(490.0, base_aqi * (1.0 + trough_term + peak_term + morning_rush + day_drift)))
         rows.append(
             {
                 "forecast_time": ts.isoformat(),
                 "predicted_aqi": round(pred, 1),
-                "model_version": "fallback_diurnal_v1",
+                "model_version": "fallback_diurnal_v2",
             }
         )
     return rows
@@ -340,16 +406,21 @@ def _build_builtin_snapshot() -> dict[str, Any]:
     now_utc = datetime.now(timezone.utc)
     cities: dict[str, dict[str, Any]] = {}
     for item in _BUILTIN_CITY_DEFAULTS:
-        fc = _synthesize_fallback_forecast(item["cpcb_aqi"], now_utc)
+        slug = item["city"]
+        fc = _synthesize_fallback_forecast(item["cpcb_aqi"], city_slug=slug, now_utc=now_utc)
         rec = dict(item)
         rec["rolling_cpcb_aqi"] = item["cpcb_aqi"]
         rec["rolling_category"], _ = get_cpcb_category(item["cpcb_aqi"])
         rec["forecast_48h"] = fc
         rec["safest_window"] = compute_safest_2h_window(fc)
-        cities[item["city"]] = rec
+        rec["tomorrow_safest_window"] = compute_tomorrow_safest_window(fc)
+        cities[slug] = rec
     return {
+        "schema_version": "v2_per_city_diurnal",
         "saved_at": now_utc.isoformat(),
         "source_mode": "offline_snapshot",
+        "data_status": "offline",
+        "last_updated_label": "Offline Demo Snapshot",
         "cities": cities,
     }
 
@@ -358,8 +429,11 @@ def _save_fallback_snapshot(bundle: dict[str, Any]) -> None:
     try:
         ASSETS_DIR.mkdir(parents=True, exist_ok=True)
         payload = {
+            "schema_version": "v2_per_city_diurnal",
             "saved_at": datetime.now(timezone.utc).isoformat(),
-            "source_mode": "cached_db_snapshot",
+            "source_mode": bundle.get("source_mode", "cached_db_snapshot"),
+            "data_status": bundle.get("data_status", "offline"),
+            "last_updated_label": bundle.get("last_updated_label", "Offline Demo Snapshot"),
             "cities": bundle.get("cities", {}),
         }
         FALLBACK_SNAPSHOT_PATH.write_text(
@@ -371,14 +445,29 @@ def _save_fallback_snapshot(bundle: dict[str, Any]) -> None:
 
 
 def _load_fallback_snapshot() -> dict[str, Any]:
+    now_utc = datetime.now(timezone.utc)
     if FALLBACK_SNAPSHOT_PATH.exists():
         try:
             data = json.loads(FALLBACK_SNAPSHOT_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("cities"):
+            if (
+                isinstance(data, dict)
+                and data.get("cities")
+                and data.get("schema_version") == "v2_per_city_diurnal"
+            ):
+                # Re-synthesize relative 48h calendar dates cleanly around current IST clock
+                for slug, rec in data["cities"].items():
+                    base_aqi = _safe_float(rec.get("cpcb_aqi") or rec.get("aqi"), 100.0)
+                    fc = _synthesize_fallback_forecast(base_aqi, city_slug=slug, now_utc=now_utc)
+                    rec["forecast_48h"] = fc
+                    rec["safest_window"] = compute_safest_2h_window(fc)
+                    rec["tomorrow_safest_window"] = compute_tomorrow_safest_window(fc)
+                    rec["freshness_label"] = "Offline Demo Snapshot"
                 data["source_mode"] = "offline_cached_snapshot"
+                data["data_status"] = "offline"
+                data["last_updated_label"] = "Offline Demo Snapshot"
                 return data
         except Exception as exc:
-            logger.warning("Failed to parse fallback snapshot, using built-in defaults: %s", exc)
+            logger.warning("Failed to parse fallback snapshot, rebuilding v2 defaults: %s", exc)
 
     snapshot = _build_builtin_snapshot()
     _save_fallback_snapshot(snapshot)
@@ -413,10 +502,15 @@ def load_experience_lab_bundle_uncached() -> dict[str, Any]:
             return _load_fallback_snapshot()
 
         cities: dict[str, dict[str, Any]] = {}
+        latest_obs_ist: datetime | None = None
         for _, row in df_latest.iterrows():
             slug = str(row.get("city") or "").strip().lower()
             if not slug:
                 continue
+
+            obs_ist = _parse_dt_ist(row.get("time"))
+            if obs_ist is not None and (latest_obs_ist is None or obs_ist > latest_obs_ist):
+                latest_obs_ist = obs_ist
 
             display_name = str(row.get("city_display_name") or slug.title())
             rolling = get_city_rolling_cpcb_aqi(engine, slug)
@@ -440,7 +534,7 @@ def load_experience_lab_bundle_uncached() -> dict[str, Any]:
                 100.0,
             )
             if not forecast_rows:
-                forecast_rows = _synthesize_fallback_forecast(base_aqi)
+                forecast_rows = _synthesize_fallback_forecast(base_aqi, city_slug=slug)
 
             co_val = _safe_float(row.get("co"), 0.0)
             if co_val > 50.0:
@@ -472,14 +566,30 @@ def load_experience_lab_bundle_uncached() -> dict[str, Any]:
                 "rolling_category": rolling.get("category"),
                 "forecast_48h": forecast_rows,
                 "safest_window": compute_safest_2h_window(forecast_rows),
+                "tomorrow_safest_window": compute_tomorrow_safest_window(forecast_rows),
             }
 
         if not cities:
             return _load_fallback_snapshot()
 
+        if latest_obs_ist is not None:
+            age_hours = max(0.0, (datetime.now(IST) - latest_obs_ist).total_seconds() / 3600.0)
+        else:
+            age_hours = 999.0
+
+        if age_hours <= 6.0:
+            data_status = "live"
+            last_updated_label = f"Live DB ({_format_hour_ist(latest_obs_ist)} IST)" if latest_obs_ist else "Live TimescaleDB"
+        else:
+            data_status = "stale"
+            last_updated_label = f"Last DB Sync: {latest_obs_ist.strftime('%d %b %Y')}" if latest_obs_ist else "Stale DB Snapshot"
+
         bundle = {
+            "schema_version": "v2_per_city_diurnal",
             "saved_at": datetime.now(timezone.utc).isoformat(),
-            "source_mode": "live_timescaledb",
+            "source_mode": "live_timescaledb" if data_status == "live" else "stale_timescaledb",
+            "data_status": data_status,
+            "last_updated_label": last_updated_label,
             "cities": cities,
         }
         _save_fallback_snapshot(bundle)
@@ -500,6 +610,7 @@ def simulate_policy_at_hour(
     hour_offset: int,
     veh_curb: int,
     dust_curb: int,
+    data_status: str = "offline",
 ) -> dict[str, Any]:
     """
     Compute live or +H hour projected CPCB NAQI, PM2.5, Daily Cigarette Equivalent,
@@ -527,7 +638,11 @@ def simulate_policy_at_hour(
     if hour_offset == 0 or not forecast_rows:
         target_base_aqi = base_aqi
         scale = 1.0
-        time_label = "Live Now"
+        time_label = (
+            "Live Now"
+            if data_status == "live"
+            else ("Stale DB Baseline" if data_status == "stale" else "Cached Snapshot Baseline")
+        )
     else:
         idx = min(hour_offset - 1, len(forecast_rows) - 1)
         fc_row = forecast_rows[idx]
@@ -619,7 +734,8 @@ def simulate_policy_at_hour(
         "veh_curb": veh_curb,
         "dust_curb": dust_curb,
         "safest_window_label": safest.get("label", "Forecast Pending"),
-        "freshness_label": city_record.get("freshness_label", "Live"),
+        "freshness_label": city_record.get("freshness_label", "Offline Demo Snapshot"),
+        "data_status": data_status,
     }
 
 
@@ -1001,21 +1117,84 @@ def generate_qr_data_uri(url: str) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+def synthesize_offline_wav_base64(text: str) -> str | None:
+    """
+    Render spoken text to a local WAV audio stream using Windows built-in
+    System.Speech.Synthesis.SpeechSynthesizer via PowerShell, returning a
+    base64 data URI ('data:audio/wav;base64,...') or None on error.
+    """
+    clean_text = re.sub(r"\s+", " ", (text or "").strip())
+    if not clean_text:
+        return None
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            tmp_path = tmp.name
+
+        ps_cmd = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$synth.Rate = 0; "
+            "$synth.SetOutputToWaveFile($env:AIRSENSE_WAV_OUT); "
+            "$synth.Speak($env:AIRSENSE_TTS_TEXT); "
+            "$synth.Dispose()"
+        )
+        env = dict(os.environ)
+        env["AIRSENSE_WAV_OUT"] = tmp_path
+        env["AIRSENSE_TTS_TEXT"] = clean_text
+
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_cmd],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=True,
+            creationflags=creation_flags,
+        )
+
+        wav_bytes = Path(tmp_path).read_bytes()
+        if len(wav_bytes) < 512:
+            return None
+        b64 = base64.b64encode(wav_bytes).decode("ascii")
+        return f"data:audio/wav;base64,{b64}"
+    except Exception as exc:
+        logger.warning("Offline WAV TTS failed: %s", exc)
+        return None
+    finally:
+        if tmp_path:
+            try:
+                Path(tmp_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def synthesize_offline_wav_cached(text: str) -> str | None:
+    """Streamlit-cached wrapper around synthesize_offline_wav_base64()."""
+    return synthesize_offline_wav_base64(text)
+
+
 def generate_news_bulletin_script(
     city_slug: str | None = None,
     bundle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Build a punchy 55-65 word TV Breaking News anchor script + 3 ticker headlines
-    using today's worst monitored city (or chosen city_slug), its live AQI/PM2.5,
+    using today's worst monitored city (or chosen city_slug), its AQI/PM2.5,
     48-hour LightGBM forecast peak, and safest 2-hour outdoor window.
-    Polishes via local Ollama (strict 5-second timeout) if running; otherwise
-    returns the deterministic broadcast script in <1s.
+    Respects honest data_status ('live', 'stale', 'offline') so cached/stale
+    snapshots are never mislabelled as live sensor readings.
     """
     import urllib.request
 
     bundle = bundle or load_experience_lab_bundle_uncached()
     cities_map = bundle.get("cities", {})
+    data_status = str(bundle.get("data_status") or ("live" if bundle.get("source_mode") == "live_timescaledb" else "offline"))
+    last_updated_label = str(bundle.get("last_updated_label") or "Offline Demo Snapshot")
+
     if not cities_map:
         return {
             "city_slug": "delhi",
@@ -1025,21 +1204,22 @@ def generate_news_bulletin_script(
             "color": "#DC2626",
             "pm25": 168.0,
             "peak_aqi": 368,
-            "safest_window": "Today 2:00 PM – 4:00 PM",
+            "safest_window": "Tue, 08 Dec · 3:00 PM – 5:00 PM IST",
             "script": (
-                "Breaking AirSense Alert from Delhi. Real-time sensors record CPCB AQI at 337, "
-                "Very Poor, with PM2.5 surging to 168 micrograms per cubic meter. Our 48-hour "
-                "LightGBM model projects a peak near 368. Citizens should wear N95 protection "
-                "outdoors and schedule essential errands during the safest 2-hour window, "
-                "Today 2:00 PM to 4:00 PM. Stay indoors when possible."
+                "AirSense Briefing from our cached snapshot for Delhi. Latest stored readings show "
+                "CPCB AQI at 337, Very Poor, with PM2.5 at 168 micrograms per cubic meter. Our "
+                "48-hour LightGBM model projects a peak near 368. Wear N95 protection outdoors and "
+                "schedule errands during the safest 2-hour window: 3:00 PM to 5:00 PM IST."
             ),
             "headlines": [
-                "BREAKING: DELHI AQI 337 (VERY POOR) · PM2.5 AT 168 µg/m³",
-                "LIGHTGBM 48H OUTLOOK: PEAK 368 AQI · SAFEST WINDOW TODAY 2:00 PM – 4:00 PM",
+                "DEMO SNAPSHOT: DELHI AQI 337 (VERY POOR) · PM2.5 AT 168 µg/m³",
+                "LIGHTGBM 48H OUTLOOK: PEAK 368 AQI · SAFEST WINDOW 3:00 PM – 5:00 PM IST",
                 "CPCB HEALTH ADVISORY: WEAR N95 MASK OUTDOORS & LIMIT VIGOROUS EXERTION",
             ],
             "engine_label": "Deterministic Broadcast Engine",
             "source_mode": bundle.get("source_mode", "offline_snapshot"),
+            "data_status": data_status,
+            "last_updated_label": last_updated_label,
         }
 
     if city_slug and city_slug in cities_map:
@@ -1055,7 +1235,7 @@ def generate_news_bulletin_script(
     cat_name, cat_color = get_cpcb_category(aqi_val)
     pm25_val = round(_safe_float(target.get("pm25"), 65.0), 1)
     prom = str(target.get("prominent_pollutant") or "PM2.5")
-    safest_win = (target.get("safest_window") or {}).get("label", "Today 2:00 PM – 4:00 PM")
+    safest_win = (target.get("safest_window") or {}).get("label", "2:00 PM – 4:00 PM IST")
     cigs = round(pm25_val / 22.0, 1)
 
     fc_rows = target.get("forecast_48h") or []
@@ -1086,15 +1266,24 @@ def generate_news_bulletin_script(
         else "Conditions are breathable for routine outdoor activity"
     )
 
+    if data_status == "live":
+        lead_line = f"Breaking AirSense Alert from {city_name}. Live CPCB sensors show AQI at {aqi_val},"
+        ticker_prefix = "BREAKING"
+    elif data_status == "stale":
+        lead_line = f"AirSense Briefing from our {last_updated_label} sync for {city_name}. Stored sensors show AQI at {aqi_val},"
+        ticker_prefix = "STALE DB"
+    else:
+        lead_line = f"AirSense Briefing from our cached snapshot for {city_name}. Latest stored readings show AQI at {aqi_val},"
+        ticker_prefix = "DEMO SNAPSHOT"
+
     deterministic_script = (
-        f"Breaking AirSense Alert from {city_name}. Live CPCB sensors show AQI at {aqi_val}, "
-        f"{cat_name}, led by {prom} with PM2.5 at {pm25_val} micrograms per cubic meter, "
-        f"equal to {cigs} cigarettes daily. Our 48-hour LightGBM model warns of a {peak_aqi} "
+        f"{lead_line} {cat_name}, led by {prom} with PM2.5 at {pm25_val} micrograms per cubic meter, "
+        f"equal to {cigs} cigarettes daily. Our 48-hour LightGBM model projects a {peak_aqi} "
         f"peak near {peak_time_str}. {mask_guidance}, and plan errands during {safest_win}."
     )
 
     headlines = [
-        f"BREAKING: {city_name.upper()} HITS AQI {aqi_val} ({cat_name.upper()}) · PM2.5 {pm25_val} µg/m³ · {cigs} CIG/DAY EQ.",
+        f"{ticker_prefix}: {city_name.upper()} AT AQI {aqi_val} ({cat_name.upper()}) · PM2.5 {pm25_val} µg/m³ · {cigs} CIG/DAY EQ.",
         f"LIGHTGBM 48H FORECAST: {city_name.upper()} PEAK {peak_aqi} AQI ({peak_time_str}) · SAFEST WINDOW {safest_win.upper()}",
         f"NATIONAL WATCH: {runner_name.upper()} AT AQI {runner_aqi} · CPCB ADVISORY: {mask_guidance.upper()}",
     ]
@@ -1104,10 +1293,15 @@ def generate_news_bulletin_script(
 
     ollama_up, model_name, base_url = fast_ollama_probe(timeout_sec=0.6)
     if ollama_up and model_name:
+        truth_rule = (
+            "Keep the exact opening framing (do NOT claim 'live sensors' if this is a cached snapshot or stale DB)."
+            if data_status != "live"
+            else "Keep all live sensor numbers exact."
+        )
         prompt = (
-            "Rewrite the following Indian environmental TV breaking news bulletin into a crisp, "
-            "urgent 55 to 65 word spoken anchor script. Keep ALL exact numbers (AQI, PM2.5, "
-            "forecast peak, safest 2-hour window). No markdown, no stage directions, plain spoken text only:\n\n"
+            "Rewrite the following Indian environmental TV news briefing into a crisp, "
+            "55 to 65 word spoken anchor script. Keep ALL exact numbers (AQI, PM2.5, "
+            f"forecast peak, safest 2-hour window). {truth_rule} No markdown, no stage directions, plain spoken text only:\n\n"
             f"{deterministic_script}"
         )
         try:
@@ -1129,7 +1323,8 @@ def generate_news_bulletin_script(
                 data = json.loads(resp.read().decode("utf-8"))
                 cand = (data.get("response") or "").strip().replace("\n", " ")
                 words = cand.split()
-                if 35 <= len(words) <= 95 and str(aqi_val) in cand:
+                false_live = data_status != "live" and "live" in cand.lower()
+                if 35 <= len(words) <= 95 and str(aqi_val) in cand and not false_live:
                     final_script = cand
                     engine_label = f"Local Ollama Anchor ({model_name})"
         except Exception as exc:
@@ -1151,6 +1346,8 @@ def generate_news_bulletin_script(
         "headlines": headlines,
         "engine_label": engine_label,
         "source_mode": bundle.get("source_mode", "offline_snapshot"),
+        "data_status": data_status,
+        "last_updated_label": last_updated_label,
     }
 
 
@@ -1212,20 +1409,44 @@ _OUTDOOR_KEYWORDS: tuple[str, ...] = (
 )
 
 
+_TIMING_KEYWORDS: tuple[str, ...] = (
+    "best time",
+    "when",
+    "tomorrow",
+    "tomm",
+    "tomorow",
+    "safest",
+    "window",
+    "hours",
+    "timing",
+    "time to",
+    "morning",
+    "evening",
+    "afternoon",
+)
+
+
 def extract_city_and_persona(
     question: str,
     cities_map: dict[str, Any],
     fallback_city: str,
     fallback_persona: str,
-) -> tuple[str, str, bool, bool]:
+) -> tuple[str, str, bool, bool, bool, bool]:
     """
-    Extract city slug (with fuzzy typo matching) and target audience persona
-    from a citizen's free-text question.
-    Returns (city_slug, persona, has_outdoor_intent, mentions_asthma).
+    Extract city slug (with fuzzy typo matching), target audience persona,
+    outdoor intent, asthma flag, timing intent, and tomorrow flag from a
+    citizen's free-text question.
     """
     q_low = (question or "").lower().strip()
     if not q_low:
-        return (fallback_city, fallback_persona, False, "asthma" in (fallback_persona or "").lower())
+        return (
+            fallback_city,
+            fallback_persona,
+            False,
+            "asthma" in (fallback_persona or "").lower(),
+            False,
+            False,
+        )
 
     words = re.findall(r"[a-z]+", q_low)
     resolved_city = fallback_city
@@ -1244,11 +1465,11 @@ def extract_city_and_persona(
         resolved_city = "delhi"
     else:
         alias_keys = list(alias_map.keys())
-        # Ignore common English words when fuzzy-matching city names
         non_city_words = {
-            "today", "should", "outside", "outdoor", "going", "children", "childern",
-            "child", "asthma", "senior", "elderly", "scooter", "commute", "advice",
-            "morning", "evening", "weather", "school", "breathing", "healthy",
+            "today", "tomorrow", "tomorow", "should", "outside", "outdoor", "going",
+            "children", "childern", "child", "asthma", "senior", "elderly", "scooter",
+            "commute", "advice", "morning", "evening", "afternoon", "weather", "school",
+            "breathing", "healthy", "safest", "window", "hours", "timing",
         }
         matched = False
         for w in words:
@@ -1288,7 +1509,9 @@ def extract_city_and_persona(
                 break
 
     has_outdoor = any(re.search(rf"\b{re.escape(kw)}\b", q_low) for kw in _OUTDOOR_KEYWORDS)
-    return (resolved_city, resolved_persona, has_outdoor, mentions_asthma)
+    has_timing = any(kw in q_low for kw in _TIMING_KEYWORDS)
+    asks_tomorrow = any(k in q_low for k in ("tomorrow", "tomm", "tomorow"))
+    return (resolved_city, resolved_persona, has_outdoor, mentions_asthma, has_timing, asks_tomorrow)
 
 
 def _cpcb_verdict_prefix(aqi_val: int, is_child: bool = False) -> str:
@@ -1311,10 +1534,14 @@ def build_persona_cpcb_advisory(
     question: str = "",
     has_outdoor_intent: bool = False,
     mentions_asthma: bool = False,
+    has_timing_intent: bool = False,
+    asks_tomorrow: bool = False,
+    data_status: str = "offline",
+    last_updated_label: str = "Offline Demo Snapshot",
 ) -> dict[str, Any]:
     """
-    Generate a crisp, direct Yes/No/Caution CPCB NAQI guideline advisory tailored
-    to the detected city and citizen group (100% offline fallback).
+    Generate a crisp, direct Yes/No/Caution or best-window CPCB NAQI guideline
+    advisory tailored to the detected city, citizen group, and data freshness.
     """
     city_slug = str(city_record.get("city") or "delhi").lower()
     city_name = str(city_record.get("city_display_name") or city_slug.title())
@@ -1323,20 +1550,49 @@ def build_persona_cpcb_advisory(
     pm25_val = round(_safe_float(city_record.get("pm25"), 45.0), 1)
     prom = str(city_record.get("prominent_pollutant") or "PM2.5")
     cigs = round(pm25_val / 22.0, 1)
-    safest_win = (city_record.get("safest_window") or {}).get("label", "Today 2:00 PM – 4:00 PM")
+
+    safest_obj = city_record.get("safest_window") or {}
+    tom_obj = city_record.get("tomorrow_safest_window") or safest_obj
+    chosen_win_obj = tom_obj if asks_tomorrow else safest_obj
+    safest_win = chosen_win_obj.get("label") or "2:00 PM – 4:00 PM IST"
+    win_aqi = chosen_win_obj.get("avg_aqi") or aqi_val
+    win_cat, _ = get_cpcb_category(win_aqi)
 
     p_lower = (persona or "").lower()
     is_child = "child" in p_lower or "kid" in p_lower
     is_asthma = ("asthma" in p_lower or "sensitive" in p_lower) and not (is_child and not mentions_asthma)
     is_commuter = "commuter" in p_lower or "wheeler" in p_lower
 
-    verdict = _cpcb_verdict_prefix(aqi_val, is_child=is_child)
+    if data_status == "live":
+        freshness_notice = ""
+        obs_word = "live CPCB AQI"
+    elif data_status == "stale":
+        freshness_notice = (
+            f"Note: Live database data is stale ({last_updated_label}), so real-time conditions may differ. "
+            f"Showing latest synced snapshot for {city_name}: "
+        )
+        obs_word = "cached CPCB AQI"
+    else:
+        freshness_notice = (
+            f"Note: Live database is currently offline, so I cannot confirm real-time conditions right now. "
+            f"Showing our latest cached AirSense snapshot for {city_name}: "
+        )
+        obs_word = "cached CPCB AQI"
+
+    if has_timing_intent:
+        day_phrase = "tomorrow" if asks_tomorrow else "over the next 48 hours"
+        verdict = (
+            f"🕒 Best outdoor window in {city_name} {day_phrase}: {safest_win} "
+            f"(projected AQI ~{win_aqi}, {win_cat})."
+        )
+    else:
+        verdict = _cpcb_verdict_prefix(aqi_val, is_child=is_child)
 
     if is_child:
         tip_1 = (
-            f"1) Move outdoor play or sports indoors today and skip early-morning/evening traffic hours — step out briefly only during the safest window ({safest_win})."
-            if aqi_val > 100
-            else f"1) Outdoor school play is fine; best air quality is expected during {safest_win}."
+            f"1) Move outdoor play or sports indoors and skip early-morning/evening traffic hours — step out briefly only during {safest_win}."
+            if max(aqi_val, win_aqi) > 100
+            else f"1) Outdoor school play is fine during {safest_win}."
         )
         if mentions_asthma:
             tip_2 = "2) Keep your child's prescribed reliever inhaler handy and use a well-fitted child N95 mask for unavoidable travel."
@@ -1364,20 +1620,17 @@ def build_persona_cpcb_advisory(
         tip_1 = (
             f"1) Postpone early-morning walks when cool air traps PM2.5 near the ground; choose indoor stretching or a short stroll only in {safest_win}."
             if aqi_val > 100
-            else f"1) Morning walks are comfortable today; peak freshness is around {safest_win}."
+            else f"1) Walks are comfortable; peak freshness is during {safest_win}."
         )
         tip_2 = "2) Stay well hydrated, wear an N95 mask if stepping out in Moderate/Poor air, and monitor for breathlessness."
 
     outdoor_line = (
-        f" In {city_name}, live CPCB AQI is {aqi_val} ({cat_name}), with PM2.5 at {pm25_val} µg/m³ (~{cigs} cigarettes/day eq., prominent {prom})."
+        f" {city_name} baseline {obs_word} is {aqi_val} ({cat_name}), with PM2.5 at {pm25_val} µg/m³ (~{cigs} cigarettes/day eq., prominent {prom})."
     )
-    if has_outdoor_intent and aqi_val > 100 and not is_child:
+    if has_outdoor_intent and aqi_val > 100 and not is_child and not has_timing_intent:
         outdoor_line += f" Defer outdoor exercise until {safest_win}."
 
-    if question and question.strip():
-        advisory_text = f"{verdict}{outdoor_line} {tip_1} {tip_2}"
-    else:
-        advisory_text = f"{verdict}{outdoor_line} {tip_1} {tip_2}"
+    advisory_text = f"{freshness_notice}{verdict}{outdoor_line} {tip_1} {tip_2}"
 
     return {
         "city_slug": city_slug,
@@ -1388,9 +1641,91 @@ def build_persona_cpcb_advisory(
         "pm25": pm25_val,
         "cigarettes_per_day": cigs,
         "safest_window": safest_win,
+        "safest_window_48h": safest_obj.get("label") or safest_win,
+        "tomorrow_safest_window": tom_obj.get("label") or safest_win,
         "persona": persona,
+        "data_status": data_status,
+        "last_updated_label": last_updated_label,
         "advisory": advisory_text,
         "engine": "CPCB Offline Rule Engine",
+    }
+
+
+def get_or_create_mobile_session_token() -> str:
+    """Read or create a random 16-char URL-safe session token for mobile QR security."""
+    if MOBILE_SESSION_PATH.exists():
+        try:
+            data = json.loads(MOBILE_SESSION_PATH.read_text(encoding="utf-8"))
+            tok = str(data.get("token") or "").strip()
+            if len(tok) >= 12:
+                return tok
+        except Exception:
+            pass
+
+    token = secrets.token_urlsafe(12)
+    try:
+        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+        MOBILE_SESSION_PATH.write_text(
+            json.dumps(
+                {
+                    "token": token,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except Exception as exc:
+        logger.warning("Could not write mobile_session.json: %s", exc)
+    return token
+
+
+def read_mobile_session_token() -> str | None:
+    if not MOBILE_SESSION_PATH.exists():
+        return None
+    try:
+        data = json.loads(MOBILE_SESSION_PATH.read_text(encoding="utf-8"))
+        tok = str(data.get("token") or "").strip()
+        return tok if len(tok) >= 12 else None
+    except Exception:
+        return None
+
+
+def build_synced_current_frame(cities_map: dict[str, Any]) -> dict[str, Any]:
+    """
+    Build a Tab-2 War Room frame directly from Tab-1's current_cities snapshot
+    so Tab 1 and Tab 2 always show identical AQI & PM2.5 numbers in Current Status mode.
+    """
+    city_payloads: dict[str, dict[str, Any]] = {}
+    for slug, rec in (cities_map or {}).items():
+        aqi_val = int(round(_safe_float(rec.get("cpcb_aqi") or rec.get("aqi"), 100.0)))
+        cat_name, cat_color = get_cpcb_category(aqi_val)
+        pm25 = round(_safe_float(rec.get("pm25"), 45.0), 1)
+        pollutants = {
+            "pm25": pm25,
+            "pm10": _safe_float(rec.get("pm10"), pm25 * 1.6),
+            "no2": _safe_float(rec.get("no2"), 35.0),
+            "co": _safe_float(rec.get("co"), 1.0),
+            "so2": _safe_float(rec.get("so2"), 12.0),
+            "o3": _safe_float(rec.get("o3"), 40.0),
+        }
+        city_payloads[slug] = {
+            "city": slug,
+            "display_name": str(rec.get("city_display_name") or slug.title()),
+            "lat": _safe_float(rec.get("lat"), 22.0),
+            "lon": _safe_float(rec.get("lon"), 78.0),
+            "aqi": aqi_val,
+            "pm25": pm25,
+            "category": cat_name,
+            "color": cat_color,
+            "is_anomaly": aqi_val >= 350,
+            "spike_delta": 0,
+            "policy_curve": _compute_combined_policy_curve(pollutants),
+        }
+    return {
+        "hour": 0,
+        "timestamp_label": "Current Status · Synced with Bio-Impact Lab",
+        "cities": city_payloads,
     }
 
 
