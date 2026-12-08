@@ -80,3 +80,7 @@ $RECYCLE.BIN/
 kafkazookeeper-data/
 airsense/logs/*.json
 airsense/logs/*.log
+
+# Runtime mobile companion session token & activity state (never commit live tokens)
+airsense/assets/mobile_session.json
+airsense/assets/mobile_activity.json

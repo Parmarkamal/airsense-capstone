@@ -727,7 +727,7 @@ def main():
                     "Simulated AQI",
                     f"{sim_aqi_num}",
                     delta=f"-{pts_saved} pts" if pts_saved > 0 else "0 pts",
-                    delta_color="normal" if pts_saved > 0 else "off",
+                    delta_color="inverse" if pts_saved > 0 else "off",
                     help=f"{sim_cat_obj['label']} · Prominent: {sim_prom}",
                 )
             with m_c3:

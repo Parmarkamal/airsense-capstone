@@ -37,7 +37,7 @@ IF %ERRORLEVEL% NEQ 0 (
 
 REM ── Step 3: Check Docker / TimescaleDB ──────────────────────────────────────
 echo [CHECK] Testing TimescaleDB on localhost:5433...
-python -c "import psycopg2; c=psycopg2.connect(host='localhost',port=5433,dbname='airsense_db',user='airsense',password='airsense123',connect_timeout=5); c.close(); print('[OK] TimescaleDB is running.')" 2>nul
+python -c "import sys; sys.path.insert(0,'.'); from common.config import load_settings; from consumer.db import create_db_engine; from sqlalchemy import text; eng=create_db_engine(load_settings()); c=eng.connect(); c.execute(text('SELECT 1')); c.close(); print('[OK] TimescaleDB is running.')" 2>nul
 IF %ERRORLEVEL% NEQ 0 (
     echo [WARN] Cannot connect to TimescaleDB. Make sure Docker is running:
     echo          docker compose up -d

@@ -45,7 +45,6 @@ IF %ERRORLEVEL% EQU 0 (
         echo [AirSense] Refreshing Power BI datasets...
         python scripts\export_powerbi_data.py
     )
-)
 ) ELSE (
     echo.
     echo [ERROR] Fetch failed! Check logs\airsense.log for details.

@@ -60,7 +60,7 @@ echo [Step 2/4] Waiting for TimescaleDB to accept connections...
 
 set DB_READY=0
 for /L %%i in (1,1,15) do (
-    python -c "import psycopg2; c=psycopg2.connect(host='localhost',port=5433,dbname='airsense_db',user='airsense',password='airsense123',connect_timeout=5); c.close()" 2>nul
+    python -c "import sys; sys.path.insert(0,'.'); from common.config import load_settings; from consumer.db import create_db_engine; from sqlalchemy import text; eng=create_db_engine(load_settings()); c=eng.connect(); c.execute(text('SELECT 1')); c.close()" 2>nul
     IF %ERRORLEVEL% EQU 0 (
         set DB_READY=1
         echo [OK] TimescaleDB is ready!
