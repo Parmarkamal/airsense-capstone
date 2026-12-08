@@ -121,12 +121,22 @@ def extract_raw_readings(settings: dict[str, Any], limit: int = 5000) -> pd.Data
             sql = f"""
                 SELECT time, city, station_id, data_source, aqi, pm25, pm10, no2, co, so2, o3, lat, lon,
                        cpcb_aqi, prominent_pollutant, source_type, station_operator
-                FROM aqi_readings
-                ORDER BY time DESC
+                FROM (
+                    SELECT DISTINCT ON (city, date_trunc('hour', time))
+                           time, city, station_id, data_source, aqi, pm25, pm10, no2, co, so2, o3, lat, lon,
+                           cpcb_aqi, prominent_pollutant, source_type, station_operator,
+                           date_trunc('hour', time) AS hr
+                    FROM aqi_readings
+                    WHERE time >= '2026-01-01T00:00:00Z'
+                    ORDER BY city, date_trunc('hour', time) DESC, time DESC
+                ) deduped
+                ORDER BY hr DESC
                 LIMIT {limit};
             """
             with engine.connect() as conn:
                 df = pd.read_sql(sql, conn)
+                if not df.empty:
+                    df = df.sort_values("time", ascending=True).reset_index(drop=True)
         except Exception:
             df = pd.DataFrame()
 
@@ -161,13 +171,22 @@ def build_fact_aqi_readings(
     df["DateKey"] = df["time"].dt.strftime("%Y%m%d").astype(int)
     df["TimeKey"] = (df["time"].dt.hour * 100).astype(int)
 
-    # Combustion Ratio: PM2.5 / PM10
+    # Enforce strict Star Schema grain (1 row per city per hour)
+    df = df.drop_duplicates(subset=["DateKey", "TimeKey", "CityKey"], keep="last").reset_index(drop=True)
+
+    # Normalize CO unit (convert raw ug/m3 > 50 to mg/m3)
+    if "co" in df.columns:
+        df["co"] = df["co"].apply(
+            lambda v: round(float(v) / 1000.0, 4) if pd.notna(v) and float(v) > 50.0 else v
+        )
+
+    # Combustion Ratio: PM2.5 / PM10 (physically bounded 0.0 - 1.0)
     combustion_ratio = []
     for _, row in df.iterrows():
         pm25 = row.get("pm25")
         pm10 = row.get("pm10")
         if pd.notna(pm25) and pd.notna(pm10) and float(pm10) > 0:
-            combustion_ratio.append(round(float(pm25) / float(pm10), 3))
+            combustion_ratio.append(min(1.0, round(float(pm25) / float(pm10), 3)))
         else:
             combustion_ratio.append(None)
     df["CombustionRatio"] = combustion_ratio
