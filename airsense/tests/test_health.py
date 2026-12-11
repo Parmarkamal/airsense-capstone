@@ -238,6 +238,22 @@ class TestCheckIngestionHeartbeat:
         # Detail should contain "m ago" for sub-hour ages
         assert "m ago" in result.detail
 
+    def test_heartbeat_daemon_timestamp_utc_schema(self, tmp_path):
+        p = tmp_path / "heartbeat.json"
+        p.write_text(
+            json.dumps({
+                "service": "airsense.fetch_daemon",
+                "status": "ok",
+                "cycle": 1,
+                "exit_code": 0,
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            }),
+            encoding="utf-8",
+        )
+        result = check_ingestion_heartbeat(heartbeat_path=p)
+        assert result.ok is True
+        assert "Last batch:" in result.detail
+
 
 # ── run_all_checks ────────────────────────────────────────────────────────────
 

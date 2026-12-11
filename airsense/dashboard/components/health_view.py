@@ -225,7 +225,9 @@ def check_ingestion_heartbeat(
 
     try:
         data = json.loads(heartbeat_path.read_text(encoding="utf-8"))
-        raw_ts = data.get("last_success", "")
+        raw_ts = data.get("last_success") or data.get("timestamp_utc") or ""
+        if not raw_ts:
+            raise ValueError("Missing timestamp ('last_success' or 'timestamp_utc')")
         batch_size = data.get("batch_size", 0)
 
         last_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
@@ -236,20 +238,19 @@ def check_ingestion_heartbeat(
         age_minutes = (datetime.now(timezone.utc) - last_dt).total_seconds() / 60.0
         age_minutes = max(0.0, age_minutes)
 
-        ok = age_minutes <= stale_threshold_minutes
+        ok = age_minutes <= stale_threshold_minutes and data.get("status") != "stopped"
         age_str = (
             f"{int(age_minutes)}m ago"
             if age_minutes < 60
             else f"{age_minutes / 60:.1f}h ago"
         )
+        batch_str = f" · {batch_size} cities ingested" if batch_size else ""
+        stale_str = "" if age_minutes <= stale_threshold_minutes else f" ⚠️ Stale (>{stale_threshold_minutes}m)"
 
         return HealthStatus(
             service="Ingestion Daemon",
             ok=ok,
-            detail=(
-                f"Last batch: {age_str} · {batch_size} cities ingested"
-                + ("" if ok else f" ⚠️ Stale (>{stale_threshold_minutes}m)")
-            ),
+            detail=f"Last batch: {age_str}{batch_str}{stale_str}",
             metrics={"age_minutes": round(age_minutes, 1), "batch_size": batch_size},
         )
 

@@ -52,6 +52,17 @@ def write_heartbeat(
     detail: str = "",
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    prev: dict[str, Any] = {}
+    if path.exists():
+        try:
+            prev = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            prev = {}
+
+    last_success = now_iso if status == "ok" else (prev.get("last_success") or now_iso)
+    batch_size = prev.get("batch_size", 0)
+
     payload = {
         "service": "airsense.fetch_daemon",
         "status": status,
@@ -59,7 +70,9 @@ def write_heartbeat(
         "exit_code": exit_code,
         "interval_seconds": interval_seconds,
         "detail": detail,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": now_iso,
+        "last_success": last_success,
+        "batch_size": batch_size,
     }
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 

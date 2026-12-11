@@ -1,234 +1,134 @@
-# 🌬️ AirSense — Master Startup Guide & Presentation Runbook
-*MSc Business Intelligence & Analytics | Capstone Project*
+# 🌬️ AirSense — Master Startup Guide & End-to-End Runbook
+*M.Sc. IT (Business Intelligence & Analytics) | Capstone Project*
 
-This document provides a **complete, step-by-step playbook** to start the entire AirSense project from scratch after turning on your laptop, and how to present it seamlessly to your professor or evaluators.
+This guide gives you the **fastest, zero-mistake way** to launch the entire **AirSense** platform (TimescaleDB, ZooKeeper, Kafka, Consumer, Live Hybrid Ingestion Daemon, Ollama RAG LLM, Power BI CSV export, Mobile Companion, and Streamlit Dashboard) end-to-end.
+
+---
+
+## ⚡ Method 1: 1-Click Full End-to-End Startup (Recommended)
+
+Instead of opening 6 separate PowerShell windows and typing manual commands, run **one command** from `airsense/`:
+
+```powershell
+cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
+.\START_AIRSENSE.bat
+```
+*(Or simply double-click `START_AIRSENSE.bat` in Windows Explorer.)*
+
+### What `START_AIRSENSE.bat` Automates in Order
+1. **Docker & TimescaleDB (`localhost:5433`)**: Auto-launches Docker Desktop if stopped, runs `docker compose up -d`, and waits until PostgreSQL accepts `SELECT 1`.
+2. **Ollama Local LLM (`localhost:11434`)**: Starts `ollama serve` minimized if it isn't already running (`llama3.2:3b`).
+3. **ZooKeeper (`2181`) & Kafka Broker (`9092`)**: Cleans stale Windows lock files, caps JVM heap (`-Xmx512m -Xms512m`), waits for ports `2181` & `9092`, and ensures topic `aqi_raw` exists.
+4. **Kafka Consumer (`consumer/kafka_consumer.py`)**: Starts minimized (duplicate-proof) to validate messages via Pydantic v2 and insert into TimescaleDB.
+5. **Live Hybrid Ingestion Daemon (`ingestion/fetch_daemon.py`)**: Starts minimized (duplicate-proof), immediately fetches fresh WAQI + Open-Meteo data for all 6 cities (updating **Last Ingestion** live!) and refreshes Power BI star-schema CSVs (`scripts/export_powerbi_data.py`).
+6. **Mobile Companion (`8000`) & Streamlit Dashboard (`8501`)**: Starts both minimized, runs `scripts/check_status.py`, and opens **`http://localhost:8501`** automatically.
+
+### Clean Shutdown (1-Click)
+When finished, stop all services cleanly (preserving your TimescaleDB volume) with:
+```powershell
+.\STOP_AIRSENSE.bat
+```
+
+---
+
+## 🎯 Method 2: Fast Offline / Experience Lab Modes (No Internet or No Kafka)
+
+| Mode | Command | Best For |
+| :--- | :--- | :--- |
+| **Experience Lab Only** (Zero DB / Zero Kafka) | `.\LAUNCH_EXPERIENCE_LAB.bat` | Instant 5-second demo of 3D Breathing Lungs, Smog Lens & QR Mobile Companion (`8000` + `8501`). Stop with `.\STOP_EXPERIENCE_LAB.bat`. |
+| **Full Offline Replay** (TimescaleDB + 7-Day CSV) | `.\scripts\run_offline_demo.bat` | Full multi-tab dashboard using TimescaleDB + 7-day backup replay with **zero internet**. |
 
 ---
 
 ## 📌 Architecture Ports & Services Quick Reference
 
-Before starting, keep in mind how the services connect:
-
-| Component | Technology | Host Port | Purpose |
+| Component | Technology | Endpoint / Port | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Storage Engine** | TimescaleDB (Docker) | `localhost:5433` | Time-series hypertable (`aqi_readings`) |
 | **Cluster Coordinator** | Apache ZooKeeper | `localhost:2181` | Coordinates Kafka broker state |
-| **Streaming Broker** | Apache Kafka | `localhost:9092` | Real-time event queue (`aqi_raw`) |
-| **Stream Consumer** | Python (`kafka-consumer`) | Background | Validates & persists stream to DB |
-| **User Interface** | Streamlit | `http://localhost:8501` | Live dashboard & CPCB gauges |
+| **Streaming Broker** | Apache Kafka (`C:\kafka`) | `localhost:9092` | Real-time event topic (`aqi_raw`) |
+| **Stream Consumer** | Python (`kafka_consumer.py`) | Background | Pydantic v2 validation + DB persistence |
+| **Live Ingestion** | Python (`fetch_daemon.py`) | Background (hourly) | Hybrid WAQI + Open-Meteo producer |
+| **Local GenAI LLM** | Ollama (`llama3.2:3b`) | `localhost:11434` | Grounded RAG Health Advisor + ChromaDB |
+| **Mobile Companion** | Python (`server.py`) | `http://localhost:8000` | QR "Scan-to-Breathe" smartphone web app |
+| **Main Dashboard** | Streamlit | `http://localhost:8501` | Telemetry, Map, BI, 48h ML Forecast, RAG, Experience Lab |
 
 ---
 
-## 🚀 Cold-Start Procedure (After Laptop Reboot)
+## 🧪 Verification & Health Commands
 
-When you turn on your laptop, follow this exact sequence:
-
-```
-Step 1: Start Docker Desktop & TimescaleDB
-                 │
-Step 2: Start ZooKeeper (Port 2181)
-                 │
-Step 3: Start Kafka Server (Port 9092)
-                 │
-Step 4: Start Kafka Consumer (Terminal)
-                 │
-Step 5: Launch Streamlit Dashboard (Port 8501)
-                 │
-[Demo Trigger]: Run Ingestion Fetcher to show live streaming!
-```
-
----
-
-### Step 1: Start TimescaleDB Container
-
-1. Open **Docker Desktop** from your Windows Start Menu and wait until the whale icon in the taskbar is steady (green).
-2. Open a **PowerShell** window and run:
+Check live service ports and run all 122 automated tests anytime from `airsense/`:
 
 ```powershell
+# Quick port & service readiness check
+python scripts/check_status.py
+
+# Pre-viva 5-point diagnostic (services + Python imports + pytest)
+.\scripts\run_viva_check.bat
+
+# Full automated test suite (122 tests)
+python -m pytest tests/ -q
+```
+
+---
+
+## 🎬 Live Streaming Demo Flow (For Presentation / Viva)
+
+1. Run `.\START_AIRSENSE.bat` before entering the room (or live in ~20 seconds).
+2. Open **`http://localhost:8501`** — point out the **Total Events Ingested** counter and **Last Ingestion** timestamp in the left sidebar.
+3. To trigger an instant live ingestion cycle on demand (instead of waiting for the hourly daemon):
+   ```powershell
+   .\scripts\run_fetcher.bat
+   ```
+   This immediately fetches all 6 cities (WAQI + Open-Meteo fallback), streams them through Kafka -> Consumer -> TimescaleDB, and refreshes `data/powerbi/*.csv`.
+4. Click **Refresh Dashboard** (or wait for auto-refresh) — the sidebar counter and city cards update live.
+5. Switch to **🤖 AI Health Advisor** (grounded in `data/chroma_db/` + `llama3.2:3b`) or **Experience Lab** (`http://localhost:8501/Experience_Lab`) to demonstrate the 3D Lungs and QR Mobile Companion (`http://localhost:8000`).
+
+---
+
+## 🛠️ Manual Terminal-by-Terminal Reference (Only Needed for Debugging)
+
+If you ever want to inspect each service in its own visible PowerShell window, run these in order:
+
+```powershell
+# Terminal 1 — TimescaleDB (Docker Desktop must be open)
 cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
 docker compose up -d
-```
 
-**✅ Success Indicator:**
-```text
-Container airsense_timescaledb  Started
-```
-*(Verify by running `docker ps` — you will see `airsense_timescaledb` with port `0.0.0.0:5433->5432/tcp`).*
-
----
-
-### Step 2: Start Apache ZooKeeper
-
-Open a **second PowerShell window** (leave it open):
-
-```powershell
+# Terminal 2 — ZooKeeper
 cd C:\kafka
 .\bin\windows\zookeeper-server-start.bat .\config\zookeeper.properties
-```
 
-**✅ Success Indicator:**
-You will see output concluding with:
-```text
-INFO binding to port 0.0.0.0/0.0.0.0:2181 (org.apache.zookeeper.server.NIOServerCnxnFactory)
-```
-
----
-
-### Step 3: Start Apache Kafka Broker
-
-Open a **third PowerShell window** (leave it open):
-
-```powershell
+# Terminal 3 — Kafka Broker (with 512 MB heap cap)
 cd C:\kafka
 $env:KAFKA_HEAP_OPTS = "-Xmx512m -Xms512m"
 .\bin\windows\kafka-server-start.bat .\config\server.properties
-```
 
-**✅ Success Indicator:**
-You will see output concluding with:
-```text
-INFO [KafkaServer id=0] started (kafka.server.KafkaServer)
-```
-
----
-
-### Step 4: Start the Kafka Consumer
-
-Open a **fourth PowerShell window** (leave it open to watch data arrive):
-
-```powershell
+# Terminal 4 — Kafka Consumer
 cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
 python consumer/kafka_consumer.py
-```
 
-**✅ Success Indicator:**
-```text
-INFO | airsense.consumer | Connecting to TimescaleDB...
-INFO | airsense.consumer | Connecting to Kafka at localhost:9092, topic=aqi_raw, group=airsense_consumer
-INFO | airsense.consumer | Kafka consumer ready — waiting for messages...
-```
-
----
-
-### Step 5: Launch the Streamlit Dashboard
-
-Open a **fifth PowerShell window**:
-
-```powershell
+# Terminal 5 — Live Ingestion (daemon for continuous, or fetch_aqi.py for 1-shot)
 cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
+python ingestion/fetch_daemon.py
+
+# Terminal 6 — Ollama + Mobile Companion + Streamlit Dashboard
+ollama serve
+cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
+Start-Process python -ArgumentList "mobile_companion/server.py" -WindowStyle Minimized
 python -m streamlit run dashboard/app.py
 ```
-*(Alternatively: double-click `scripts\run_dashboard.bat`)*
-
-**✅ Success Indicator:**
-Your browser opens automatically at **`http://localhost:8501`** showing the live dashboard, KPI cards, and CPCB gauge meters.
 
 ---
 
-## 🎬 How to Give a Live Demo to Your Teacher
-
-When presenting, you want to show that **real data actually streams live through your pipeline**, rather than just showing a static website.
-
-### The Live Ingestion Demonstration (The "Magic" Moment):
-
-1. **Keep your Dashboard open on your screen** (`http://localhost:8501`). Point out the **"Total Events Ingested"** counter in the left sidebar.
-2. Open a PowerShell window and run the live fetcher:
-   ```powershell
-   cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
-   python ingestion/fetch_aqi.py
-   ```
-3. **Show the Consumer terminal (Step 4)**: It will instantly print green checkmarks as it consumes from Kafka and stores into TimescaleDB:
-   ```text
-   INFO | airsense.consumer | ✓ Stored: city=ahmedabad   AQI=108
-   INFO | airsense.consumer | ✓ Stored: city=bengaluru   AQI=53
-   INFO | airsense.consumer | ✓ Stored: city=pune        AQI=232
-   ...
-   ```
-4. **Switch back to the browser**: The sidebar event counter increments live (e.g. from 10 to 16), and the charts refresh!
-
----
-
-## 🎤 The 3-Minute Presentation Pitch
-
-When presenting to your professor, use this structured explanation:
-
-### 1. Introduction & Academic Objective (30 seconds)
-> *"Good morning, madam. For my MSc Business Intelligence & Analytics Capstone, I developed **AirSense** — an end-to-end streaming data engineering and environmental intelligence platform.*  
-> *Rather than analyzing static historical CSVs, AirSense ingests real-time air quality telemetry from ground-level monitoring stations across major Indian urban hubs including Ahmedabad, Bengaluru, Pune, Gandhinagar, Delhi, and Mumbai."*
-
-### 2. Architecture & Enterprise Design Decisions (60 seconds)
-> *"The platform is architected across enterprise decoupled layers:*  
-> *1. **Ingestion & Streaming**: Raw telemetry from the WAQI API is published as JSON events to **Apache Kafka** on port 9092. Kafka decouples our producer and consumer, preventing data loss during network hiccups.*  
-> *2. **Data Quality & Validation**: The consumer passes every message through **Pydantic v2 schemas**, rejecting corrupted readings into an audit table before database entry.*  
-> *3. **Time-Series Storage**: Clean events are committed to **TimescaleDB** (PostgreSQL) on port 5433, utilizing automated **hypertables** and continuous aggregates for high-speed temporal querying."*
-
-### 3. Visualisation & Regulatory Alignment (60 seconds)
-> *"On the frontend, built in **Streamlit and Plotly**:*  
-> *• Current urban air status is categorized strictly according to official **Central Pollution Control Board (CPCB NAAQS)** standards.*  
-> *• Selecting any city displays its exact AQI gauge, health advisory, granular pollutant concentrations (PM2.5, PM10, NO2, SO2, CO, O3), and 24-hour temporal trends.*  
-> *• The dashboard auto-refreshes every 60 seconds with live pipeline telemetry."*
-
-### 4. Roadmap to Final Defense (30 seconds)
-> *"Currently, Phases 1 through 3 are 100% operational. Phase 4 (AI Health Advisor) is now live. For the remaining weeks, we are building:*  
-> *• Executive Power BI dashboards connecting to TimescaleDB (Weeks 9-10)*  
-> *• Automated Telegram/Email alerts when AQI crosses CPCB thresholds (Week 11)*  
-> *• Final stress testing, documentation, and demo video (Week 12)."*
-
----
-
-## 🤖 Starting the AI Health Advisor (Phase 4)
-
-### Step 6: Start Ollama (Local LLM Server)
-
-Open a **new PowerShell window** (leave it open during demo):
-
-```powershell
-ollama serve
-```
-
-**✅ Success Indicator:**
-```text
-Listening on 127.0.0.1:11434
-```
-
-### Step 7: Build the Knowledge Base (One-Time Only!)
-
-Run this **only once** after installing (takes ~30 seconds):
-
-```powershell
-cd C:\STUDY\MSC_BI_Analytics\sem_03\capstone_project\airsense
-python rag/build_knowledge_base.py
-```
-
-**✅ Success Indicator:**
-```text
-[SUCCESS] Knowledge base built with XX total chunks across 3 sources.
-You can now run the dashboard and use the AI Health Advisor tab.
-```
-
-After this, the knowledge base is saved permanently in `data/chroma_db/` — you never need to run it again unless you want to update the knowledge.
-
-### Step 8: Use the AI Health Advisor
-
-1. Navigate to the dashboard at `http://localhost:8501`
-2. Select **"🤖 AI Health Advisor"** in the sidebar
-3. All three status indicators should show **🟢 Green**
-4. Click any **Quick Question** or type your own — the AI answers using WHO/CPCB guidelines + your live AQI data
-
----
-
-## 🔧 Quick Troubleshooting Checklist
+## 🔧 Troubleshooting Checklist
 
 | Issue | Cause | Fix |
 | :--- | :--- | :--- |
-| `FATAL: password authentication failed on port 5432` | Native Windows Postgres 18 is running on port 5432 | AirSense is configured for port **`5433`**. Make sure `.env` and `config.yaml` have `POSTGRES_PORT=5433`. |
-| `Cannot connect to Kafka on 9092` | ZooKeeper or Kafka server wasn't started | Ensure Step 2 (ZooKeeper) and Step 3 (Kafka) are running in open terminal windows. |
-| `Streamlit: command not recognized` | Streamlit isn't in Windows PATH | Always run via python module: `python -m streamlit run dashboard/app.py` |
-| `Out of memory / laggy system` | Kafka default heap memory is too large | Always set `$env:KAFKA_HEAP_OPTS = "-Xmx512m -Xms512m"` before starting Kafka. |
-| `Ollama LLM: Not Running` (in dashboard) | Ollama not started | Run `ollama serve` in a new terminal window. |
-| `Knowledge Base: Not Built` (in dashboard) | ChromaDB not initialized | Run `python rag/build_knowledge_base.py` once. |
-| AI Advisor times out | Model still loading | Wait 30 seconds after first query — model loads into memory on first use. |
-
----
-
-*File location: `airsense/HOW_TO_RUN_AIRSENSE.md` | Capstone Semester 3 | Updated Phase 4*
+| `Last Ingestion` shows an old date | Consumer is running without any producer/fetcher | Run `.\START_AIRSENSE.bat` (starts `fetch_daemon.py`) or run `.\scripts\run_fetcher.bat`. |
+| `Docker Daemon: OFFLINE` | Docker Desktop is closed | `START_AIRSENSE.bat` auto-launches Docker Desktop, or open it manually and wait for the green whale icon. |
+| `FATAL: password authentication failed on port 5432` | Native Windows Postgres is on `5432` | AirSense uses port **`5433`** in `.env` and `config.yaml`. |
+| `Cannot connect to Kafka on 9092` | Stale `.lock` / `meta.properties` or ZooKeeper not up | Run `.\scripts\start_kafka_stack.bat` (auto-cleans stale locks and starts both). |
+| `Out of memory / laggy laptop` | Default Kafka JVM heap is too large | `start_kafka_stack.bat` and `START_AIRSENSE.bat` enforce `-Xmx512m -Xms512m`. |
+| `Knowledge Base: Not Built` | ChromaDB index missing | Run once: `python rag/build_knowledge_base.py`. |
+| `Streamlit` not recognized | Not on global PATH | Always invoke via `python -m streamlit run dashboard/app.py`. |

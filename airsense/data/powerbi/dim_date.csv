@@ -1,6 +1,4 @@
 DateKey,FullDate,Year,Quarter,Month,MonthName,MonthShort,DayOfMonth,DayOfWeek,DayName,IsWeekend
-20261004,2026-10-04,2026,Q4,10,October,Oct,4,7,Sunday,1
-20261005,2026-10-05,2026,Q4,10,October,Oct,5,1,Monday,0
 20261006,2026-10-06,2026,Q4,10,October,Oct,6,2,Tuesday,0
 20261007,2026-10-07,2026,Q4,10,October,Oct,7,3,Wednesday,0
 20261008,2026-10-08,2026,Q4,10,October,Oct,8,4,Thursday,0
@@ -37,3 +35,6 @@ DateKey,FullDate,Year,Quarter,Month,MonthName,MonthShort,DayOfMonth,DayOfWeek,Da
 20261205,2026-12-05,2026,Q4,12,December,Dec,5,6,Saturday,1
 20261206,2026-12-06,2026,Q4,12,December,Dec,6,7,Sunday,1
 20261207,2026-12-07,2026,Q4,12,December,Dec,7,1,Monday,0
+20261209,2026-12-09,2026,Q4,12,December,Dec,9,3,Wednesday,0
+20261210,2026-12-10,2026,Q4,12,December,Dec,10,4,Thursday,0
+20261211,2026-12-11,2026,Q4,12,December,Dec,11,5,Friday,0

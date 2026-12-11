@@ -1,9 +1,9 @@
 {
   "schema_version": "v2_per_city_diurnal",
-  "saved_at": "2026-12-08T15:29:32.908873+00:00",
-  "source_mode": "stale_timescaledb",
-  "data_status": "stale",
-  "last_updated_label": "Last DB Sync: 07 Dec 2026",
+  "saved_at": "2026-12-11T08:00:09.261852+00:00",
+  "source_mode": "live_timescaledb",
+  "data_status": "live",
+  "last_updated_label": "Live DB (1:00 PM IST)",
   "cities": {
     "ahmedabad": {
       "city": "ahmedabad",
@@ -11,118 +11,273 @@
       "station_id": "open-meteo-ahmedabad",
       "lat": 23.0225,
       "lon": 72.5714,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 87.0,
-      "cpcb_aqi": 159.0,
-      "pm25": 28.3,
-      "pm10": 40.7,
-      "no2": 3.9,
-      "co": 0.37,
-      "so2": 13.3,
-      "o3": 140.0,
+      "time": "2026-12-11T07:00:00+00:00",
+      "aqi": 133.0,
+      "cpcb_aqi": 105.0,
+      "pm25": 28.6,
+      "pm10": 45.6,
+      "no2": 2.0,
+      "co": 0.288,
+      "so2": 6.9,
+      "o3": 104.0,
       "prominent_pollutant": "Ozone",
       "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 76,
+      "freshness_label": "\ud83d\udfe2 Live (12:30 PM IST \u00b7 59 mins ago)",
+      "rolling_cpcb_aqi": 78,
       "rolling_category": "Satisfactory",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 99.7,
+          "forecast_time": "2026-12-11T08:00:00+00:00",
+          "predicted_aqi": 106.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 100.1,
+          "forecast_time": "2026-12-11T09:00:00+00:00",
+          "predicted_aqi": 104.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 100.2,
+          "forecast_time": "2026-12-11T10:00:00+00:00",
+          "predicted_aqi": 102.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
+          "forecast_time": "2026-12-11T11:00:00+00:00",
+          "predicted_aqi": 102.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T12:00:00+00:00",
+          "predicted_aqi": 103.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T13:00:00+00:00",
           "predicted_aqi": 102.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 102.3,
+          "forecast_time": "2026-12-11T14:00:00+00:00",
+          "predicted_aqi": 101.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 101.9,
+          "forecast_time": "2026-12-11T15:00:00+00:00",
+          "predicted_aqi": 98.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 102.3,
+          "forecast_time": "2026-12-11T16:00:00+00:00",
+          "predicted_aqi": 96.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 101.1,
+          "forecast_time": "2026-12-11T17:00:00+00:00",
+          "predicted_aqi": 93.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 100.9,
+          "forecast_time": "2026-12-11T18:00:00+00:00",
+          "predicted_aqi": 92.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
-          "predicted_aqi": 98.0,
+          "forecast_time": "2026-12-11T19:00:00+00:00",
+          "predicted_aqi": 91.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 96.3,
+          "forecast_time": "2026-12-11T20:00:00+00:00",
+          "predicted_aqi": 89.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
+          "forecast_time": "2026-12-11T21:00:00+00:00",
+          "predicted_aqi": 89.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T22:00:00+00:00",
+          "predicted_aqi": 88.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T23:00:00+00:00",
+          "predicted_aqi": 88.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T00:00:00+00:00",
+          "predicted_aqi": 88.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:00:00+00:00",
+          "predicted_aqi": 88.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:00:00+00:00",
+          "predicted_aqi": 88.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:00:00+00:00",
+          "predicted_aqi": 89.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:00:00+00:00",
+          "predicted_aqi": 89.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:00:00+00:00",
+          "predicted_aqi": 90.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:00:00+00:00",
+          "predicted_aqi": 92.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:00:00+00:00",
+          "predicted_aqi": 93.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T08:00:00+00:00",
+          "predicted_aqi": 93.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T09:00:00+00:00",
+          "predicted_aqi": 93.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T10:00:00+00:00",
           "predicted_aqi": 93.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 91.3,
+          "forecast_time": "2026-12-12T11:00:00+00:00",
+          "predicted_aqi": 94.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 91.4,
+          "forecast_time": "2026-12-12T12:00:00+00:00",
+          "predicted_aqi": 95.2,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
+          "forecast_time": "2026-12-12T13:00:00+00:00",
+          "predicted_aqi": 98.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T14:00:00+00:00",
+          "predicted_aqi": 97.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:00:00+00:00",
+          "predicted_aqi": 95.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:00:00+00:00",
+          "predicted_aqi": 94.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:00:00+00:00",
+          "predicted_aqi": 92.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:00:00+00:00",
+          "predicted_aqi": 91.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:00:00+00:00",
+          "predicted_aqi": 90.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:00:00+00:00",
+          "predicted_aqi": 89.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:00:00+00:00",
+          "predicted_aqi": 89.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:00:00+00:00",
+          "predicted_aqi": 89.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:00:00+00:00",
+          "predicted_aqi": 89.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:00:00+00:00",
+          "predicted_aqi": 89.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:00:00+00:00",
+          "predicted_aqi": 89.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:00:00+00:00",
+          "predicted_aqi": 89.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:00:00+00:00",
+          "predicted_aqi": 90.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:00:00+00:00",
+          "predicted_aqi": 91.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:00:00+00:00",
+          "predicted_aqi": 90.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:00:00+00:00",
           "predicted_aqi": 91.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 92.2,
-          "model_version": "lgbm_v1"
-        },
-        {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 92.2,
+          "forecast_time": "2026-12-13T07:00:00+00:00",
+          "predicted_aqi": 92.7,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 91,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 12
+        "label": "Sat, 12 Dec \u00b7 4:30 AM \u2013 6:30 AM IST",
+        "avg_aqi": 88,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 15
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 91,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 8
+        "label": "Sat, 12 Dec \u00b7 4:30 AM \u2013 6:30 AM IST",
+        "avg_aqi": 88,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 4
       }
     },
     "bengaluru": {
@@ -131,238 +286,548 @@
       "station_id": "open-meteo-bengaluru",
       "lat": 12.9716,
       "lon": 77.5946,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 100.0,
-      "cpcb_aqi": 170.0,
-      "pm25": 19.5,
-      "pm10": 20.5,
-      "no2": 2.5,
-      "co": 0.267,
-      "so2": 9.4,
-      "o3": 148.0,
+      "time": "2026-12-11T07:00:00+00:00",
+      "aqi": 85.0,
+      "cpcb_aqi": 142.0,
+      "pm25": 13.3,
+      "pm10": 14.6,
+      "no2": 2.8,
+      "co": 0.226,
+      "so2": 5.7,
+      "o3": 129.0,
       "prominent_pollutant": "Ozone",
       "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 95,
-      "rolling_category": "Satisfactory",
+      "freshness_label": "\ud83d\udfe2 Live (12:30 PM IST \u00b7 59 mins ago)",
+      "rolling_cpcb_aqi": 103,
+      "rolling_category": "Moderate",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 80.3,
+          "forecast_time": "2026-12-11T08:00:00+00:00",
+          "predicted_aqi": 134.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 79.9,
+          "forecast_time": "2026-12-11T09:00:00+00:00",
+          "predicted_aqi": 126.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 79.6,
+          "forecast_time": "2026-12-11T10:00:00+00:00",
+          "predicted_aqi": 122.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
-          "predicted_aqi": 79.0,
+          "forecast_time": "2026-12-11T11:00:00+00:00",
+          "predicted_aqi": 119.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 77.9,
+          "forecast_time": "2026-12-11T12:00:00+00:00",
+          "predicted_aqi": 113.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 75.8,
+          "forecast_time": "2026-12-11T13:00:00+00:00",
+          "predicted_aqi": 109.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 74.8,
+          "forecast_time": "2026-12-11T14:00:00+00:00",
+          "predicted_aqi": 104.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 70.0,
+          "forecast_time": "2026-12-11T15:00:00+00:00",
+          "predicted_aqi": 99.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 64.6,
+          "forecast_time": "2026-12-11T16:00:00+00:00",
+          "predicted_aqi": 93.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
-          "predicted_aqi": 59.3,
+          "forecast_time": "2026-12-11T17:00:00+00:00",
+          "predicted_aqi": 89.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 56.7,
+          "forecast_time": "2026-12-11T18:00:00+00:00",
+          "predicted_aqi": 86.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
-          "predicted_aqi": 54.3,
+          "forecast_time": "2026-12-11T19:00:00+00:00",
+          "predicted_aqi": 84.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 50.8,
+          "forecast_time": "2026-12-11T20:00:00+00:00",
+          "predicted_aqi": 80.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 51.9,
+          "forecast_time": "2026-12-11T21:00:00+00:00",
+          "predicted_aqi": 76.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
-          "predicted_aqi": 53.1,
+          "forecast_time": "2026-12-11T22:00:00+00:00",
+          "predicted_aqi": 73.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 55.2,
+          "forecast_time": "2026-12-11T23:00:00+00:00",
+          "predicted_aqi": 68.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 57.1,
+          "forecast_time": "2026-12-12T00:00:00+00:00",
+          "predicted_aqi": 62.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:00:00+00:00",
+          "predicted_aqi": 57.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:00:00+00:00",
+          "predicted_aqi": 54.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:00:00+00:00",
+          "predicted_aqi": 50.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:00:00+00:00",
+          "predicted_aqi": 51.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:00:00+00:00",
+          "predicted_aqi": 53.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:00:00+00:00",
+          "predicted_aqi": 55.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:00:00+00:00",
+          "predicted_aqi": 59.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T08:00:00+00:00",
+          "predicted_aqi": 63.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T09:00:00+00:00",
+          "predicted_aqi": 67.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T10:00:00+00:00",
+          "predicted_aqi": 69.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T11:00:00+00:00",
+          "predicted_aqi": 71.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T12:00:00+00:00",
+          "predicted_aqi": 72.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T13:00:00+00:00",
+          "predicted_aqi": 71.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T14:00:00+00:00",
+          "predicted_aqi": 69.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:00:00+00:00",
+          "predicted_aqi": 68.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:00:00+00:00",
+          "predicted_aqi": 68.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:00:00+00:00",
+          "predicted_aqi": 67.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:00:00+00:00",
+          "predicted_aqi": 65.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:00:00+00:00",
+          "predicted_aqi": 64.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:00:00+00:00",
+          "predicted_aqi": 63.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:00:00+00:00",
+          "predicted_aqi": 61.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:00:00+00:00",
+          "predicted_aqi": 59.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:00:00+00:00",
+          "predicted_aqi": 57.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:00:00+00:00",
+          "predicted_aqi": 54.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:00:00+00:00",
+          "predicted_aqi": 49.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:00:00+00:00",
+          "predicted_aqi": 47.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:00:00+00:00",
+          "predicted_aqi": 45.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:00:00+00:00",
+          "predicted_aqi": 45.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:00:00+00:00",
+          "predicted_aqi": 46.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:00:00+00:00",
+          "predicted_aqi": 48.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T07:00:00+00:00",
+          "predicted_aqi": 52.5,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 51,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 12
+        "label": "Sun, 13 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
+        "avg_aqi": 45,
+        "date_str": "Sun, 13 Dec",
+        "start_idx": 43
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
+        "label": "Sat, 12 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
         "avg_aqi": 51,
-        "date_str": "Wed, 09 Dec",
+        "date_str": "Sat, 12 Dec",
         "start_idx": 8
       }
     },
     "delhi": {
       "city": "delhi",
       "city_display_name": "Delhi",
-      "station_id": "open-meteo-delhi",
-      "lat": 28.6139,
-      "lon": 77.209,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 186.0,
-      "cpcb_aqi": 139.0,
-      "pm25": 58.1,
-      "pm10": 63.8,
-      "no2": 7.9,
-      "co": 0.558,
-      "so2": 22.9,
-      "o3": 127.0,
-      "prominent_pollutant": "Ozone",
-      "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 231,
+      "station_id": "10111",
+      "lat": 28.612498,
+      "lon": 77.237388,
+      "time": "2026-12-11T07:30:00+00:00",
+      "aqi": 183.0,
+      "cpcb_aqi": 349.0,
+      "pm25": 183.0,
+      "pm10": 118.0,
+      "no2": 30.2,
+      "co": 16.0,
+      "so2": 15.3,
+      "o3": 15.6,
+      "prominent_pollutant": "PM2.5",
+      "source_type": "ground_station",
+      "freshness_label": "\ud83d\udfe2 Live (01:00 PM IST \u00b7 29 mins ago)",
+      "rolling_cpcb_aqi": 243,
       "rolling_category": "Poor",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 127.1,
+          "forecast_time": "2026-12-11T08:30:00+00:00",
+          "predicted_aqi": 196.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 126.0,
+          "forecast_time": "2026-12-11T09:30:00+00:00",
+          "predicted_aqi": 189.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 124.9,
+          "forecast_time": "2026-12-11T10:30:00+00:00",
+          "predicted_aqi": 178.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
-          "predicted_aqi": 124.8,
+          "forecast_time": "2026-12-11T11:30:00+00:00",
+          "predicted_aqi": 174.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 125.0,
+          "forecast_time": "2026-12-11T12:30:00+00:00",
+          "predicted_aqi": 168.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 124.2,
+          "forecast_time": "2026-12-11T13:30:00+00:00",
+          "predicted_aqi": 167.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 123.4,
+          "forecast_time": "2026-12-11T14:30:00+00:00",
+          "predicted_aqi": 168.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 123.3,
+          "forecast_time": "2026-12-11T15:30:00+00:00",
+          "predicted_aqi": 168.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 123.4,
+          "forecast_time": "2026-12-11T16:30:00+00:00",
+          "predicted_aqi": 169.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
-          "predicted_aqi": 121.6,
+          "forecast_time": "2026-12-11T17:30:00+00:00",
+          "predicted_aqi": 169.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 117.2,
+          "forecast_time": "2026-12-11T18:30:00+00:00",
+          "predicted_aqi": 170.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
-          "predicted_aqi": 115.8,
+          "forecast_time": "2026-12-11T19:30:00+00:00",
+          "predicted_aqi": 169.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 113.3,
+          "forecast_time": "2026-12-11T20:30:00+00:00",
+          "predicted_aqi": 169.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 113.8,
+          "forecast_time": "2026-12-11T21:30:00+00:00",
+          "predicted_aqi": 169.2,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
-          "predicted_aqi": 115.3,
+          "forecast_time": "2026-12-11T22:30:00+00:00",
+          "predicted_aqi": 168.2,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 118.7,
+          "forecast_time": "2026-12-11T23:30:00+00:00",
+          "predicted_aqi": 165.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 123.7,
+          "forecast_time": "2026-12-12T00:30:00+00:00",
+          "predicted_aqi": 159.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:30:00+00:00",
+          "predicted_aqi": 154.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:30:00+00:00",
+          "predicted_aqi": 153.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:30:00+00:00",
+          "predicted_aqi": 152.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:30:00+00:00",
+          "predicted_aqi": 151.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:30:00+00:00",
+          "predicted_aqi": 158.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:30:00+00:00",
+          "predicted_aqi": 162.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:30:00+00:00",
+          "predicted_aqi": 164.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T08:30:00+00:00",
+          "predicted_aqi": 167.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T09:30:00+00:00",
+          "predicted_aqi": 170.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T10:30:00+00:00",
+          "predicted_aqi": 173.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T11:30:00+00:00",
+          "predicted_aqi": 171.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T12:30:00+00:00",
+          "predicted_aqi": 171.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T13:30:00+00:00",
+          "predicted_aqi": 171.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T14:30:00+00:00",
+          "predicted_aqi": 170.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:30:00+00:00",
+          "predicted_aqi": 171.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:30:00+00:00",
+          "predicted_aqi": 171.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:30:00+00:00",
+          "predicted_aqi": 171.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:30:00+00:00",
+          "predicted_aqi": 171.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:30:00+00:00",
+          "predicted_aqi": 169.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:30:00+00:00",
+          "predicted_aqi": 169.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:30:00+00:00",
+          "predicted_aqi": 168.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:30:00+00:00",
+          "predicted_aqi": 168.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:30:00+00:00",
+          "predicted_aqi": 166.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:30:00+00:00",
+          "predicted_aqi": 166.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:30:00+00:00",
+          "predicted_aqi": 166.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:30:00+00:00",
+          "predicted_aqi": 169.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:30:00+00:00",
+          "predicted_aqi": 169.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:30:00+00:00",
+          "predicted_aqi": 171.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:30:00+00:00",
+          "predicted_aqi": 169.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:30:00+00:00",
+          "predicted_aqi": 169.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T07:30:00+00:00",
+          "predicted_aqi": 171.4,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 114,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 12
+        "label": "Sat, 12 Dec \u00b7 9:00 AM \u2013 11:00 AM IST",
+        "avg_aqi": 152,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 19
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 114,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 8
+        "label": "Sat, 12 Dec \u00b7 9:00 AM \u2013 11:00 AM IST",
+        "avg_aqi": 152,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 9
       }
     },
     "gandhinagar": {
@@ -371,117 +836,272 @@
       "station_id": "open-meteo-gandhinagar",
       "lat": 23.2156,
       "lon": 72.6369,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 96.0,
-      "cpcb_aqi": 145.0,
-      "pm25": 27.6,
-      "pm10": 38.4,
-      "no2": 4.3,
-      "co": 0.301,
-      "so2": 16.2,
-      "o3": 131.0,
+      "time": "2026-12-11T07:00:00+00:00",
+      "aqi": 136.0,
+      "cpcb_aqi": 114.0,
+      "pm25": 30.7,
+      "pm10": 48.3,
+      "no2": 3.5,
+      "co": 0.193,
+      "so2": 12.9,
+      "o3": 110.0,
       "prominent_pollutant": "Ozone",
       "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 71,
+      "freshness_label": "\ud83d\udfe2 Live (12:30 PM IST \u00b7 59 mins ago)",
+      "rolling_cpcb_aqi": 81,
       "rolling_category": "Satisfactory",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 88.0,
+          "forecast_time": "2026-12-11T08:00:00+00:00",
+          "predicted_aqi": 116.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 88.8,
+          "forecast_time": "2026-12-11T09:00:00+00:00",
+          "predicted_aqi": 118.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 89.7,
+          "forecast_time": "2026-12-11T10:00:00+00:00",
+          "predicted_aqi": 118.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
-          "predicted_aqi": 91.0,
+          "forecast_time": "2026-12-11T11:00:00+00:00",
+          "predicted_aqi": 117.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 90.7,
+          "forecast_time": "2026-12-11T12:00:00+00:00",
+          "predicted_aqi": 115.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 90.6,
+          "forecast_time": "2026-12-11T13:00:00+00:00",
+          "predicted_aqi": 114.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 90.6,
+          "forecast_time": "2026-12-11T14:00:00+00:00",
+          "predicted_aqi": 112.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 87.9,
+          "forecast_time": "2026-12-11T15:00:00+00:00",
+          "predicted_aqi": 109.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 85.8,
+          "forecast_time": "2026-12-11T16:00:00+00:00",
+          "predicted_aqi": 107.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
-          "predicted_aqi": 81.6,
+          "forecast_time": "2026-12-11T17:00:00+00:00",
+          "predicted_aqi": 105.2,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 79.7,
+          "forecast_time": "2026-12-11T18:00:00+00:00",
+          "predicted_aqi": 103.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
-          "predicted_aqi": 77.2,
+          "forecast_time": "2026-12-11T19:00:00+00:00",
+          "predicted_aqi": 102.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 75.9,
+          "forecast_time": "2026-12-11T20:00:00+00:00",
+          "predicted_aqi": 100.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 75.8,
+          "forecast_time": "2026-12-11T21:00:00+00:00",
+          "predicted_aqi": 98.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
-          "predicted_aqi": 76.6,
+          "forecast_time": "2026-12-11T22:00:00+00:00",
+          "predicted_aqi": 95.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 77.3,
+          "forecast_time": "2026-12-11T23:00:00+00:00",
+          "predicted_aqi": 92.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 79.4,
+          "forecast_time": "2026-12-12T00:00:00+00:00",
+          "predicted_aqi": 88.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:00:00+00:00",
+          "predicted_aqi": 86.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:00:00+00:00",
+          "predicted_aqi": 84.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:00:00+00:00",
+          "predicted_aqi": 83.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:00:00+00:00",
+          "predicted_aqi": 82.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:00:00+00:00",
+          "predicted_aqi": 85.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:00:00+00:00",
+          "predicted_aqi": 86.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:00:00+00:00",
+          "predicted_aqi": 88.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T08:00:00+00:00",
+          "predicted_aqi": 91.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T09:00:00+00:00",
+          "predicted_aqi": 90.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T10:00:00+00:00",
+          "predicted_aqi": 92.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T11:00:00+00:00",
+          "predicted_aqi": 92.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T12:00:00+00:00",
+          "predicted_aqi": 91.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T13:00:00+00:00",
+          "predicted_aqi": 92.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T14:00:00+00:00",
+          "predicted_aqi": 90.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:00:00+00:00",
+          "predicted_aqi": 88.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:00:00+00:00",
+          "predicted_aqi": 88.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:00:00+00:00",
+          "predicted_aqi": 88.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:00:00+00:00",
+          "predicted_aqi": 89.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:00:00+00:00",
+          "predicted_aqi": 89.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:00:00+00:00",
+          "predicted_aqi": 87.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:00:00+00:00",
+          "predicted_aqi": 86.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:00:00+00:00",
+          "predicted_aqi": 84.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:00:00+00:00",
+          "predicted_aqi": 82.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:00:00+00:00",
+          "predicted_aqi": 80.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:00:00+00:00",
+          "predicted_aqi": 77.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:00:00+00:00",
+          "predicted_aqi": 74.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:00:00+00:00",
+          "predicted_aqi": 71.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:00:00+00:00",
+          "predicted_aqi": 70.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:00:00+00:00",
+          "predicted_aqi": 70.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:00:00+00:00",
+          "predicted_aqi": 72.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T07:00:00+00:00",
+          "predicted_aqi": 77.0,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 76,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 12
+        "label": "Sun, 13 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
+        "avg_aqi": 70,
+        "date_str": "Sun, 13 Dec",
+        "start_idx": 44
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
-        "avg_aqi": 76,
-        "date_str": "Wed, 09 Dec",
+        "label": "Sat, 12 Dec \u00b7 8:30 AM \u2013 10:30 AM IST",
+        "avg_aqi": 83,
+        "date_str": "Sat, 12 Dec",
         "start_idx": 8
       }
     },
@@ -491,118 +1111,273 @@
       "station_id": "open-meteo-mumbai",
       "lat": 19.076,
       "lon": 72.8777,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 138.0,
-      "cpcb_aqi": 303.0,
-      "pm25": 51.8,
-      "pm10": 54.0,
-      "no2": 21.9,
-      "co": 0.454,
-      "so2": 24.0,
-      "o3": 218.0,
+      "time": "2026-12-11T07:00:00+00:00",
+      "aqi": 141.0,
+      "cpcb_aqi": 169.0,
+      "pm25": 57.6,
+      "pm10": 64.5,
+      "no2": 15.5,
+      "co": 0.538,
+      "so2": 37.8,
+      "o3": 147.0,
       "prominent_pollutant": "Ozone",
       "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 148,
+      "freshness_label": "\ud83d\udfe2 Live (12:30 PM IST \u00b7 59 mins ago)",
+      "rolling_cpcb_aqi": 112,
       "rolling_category": "Moderate",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 131.2,
+          "forecast_time": "2026-12-11T08:00:00+00:00",
+          "predicted_aqi": 160.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 131.5,
+          "forecast_time": "2026-12-11T09:00:00+00:00",
+          "predicted_aqi": 158.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 130.0,
+          "forecast_time": "2026-12-11T10:00:00+00:00",
+          "predicted_aqi": 153.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
-          "predicted_aqi": 130.3,
+          "forecast_time": "2026-12-11T11:00:00+00:00",
+          "predicted_aqi": 146.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 130.3,
+          "forecast_time": "2026-12-11T12:00:00+00:00",
+          "predicted_aqi": 139.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 130.2,
+          "forecast_time": "2026-12-11T13:00:00+00:00",
+          "predicted_aqi": 133.2,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 127.2,
+          "forecast_time": "2026-12-11T14:00:00+00:00",
+          "predicted_aqi": 128.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 123.5,
+          "forecast_time": "2026-12-11T15:00:00+00:00",
+          "predicted_aqi": 124.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 120.2,
+          "forecast_time": "2026-12-11T16:00:00+00:00",
+          "predicted_aqi": 119.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
-          "predicted_aqi": 112.4,
+          "forecast_time": "2026-12-11T17:00:00+00:00",
+          "predicted_aqi": 115.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 108.8,
+          "forecast_time": "2026-12-11T18:00:00+00:00",
+          "predicted_aqi": 114.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
-          "predicted_aqi": 106.7,
+          "forecast_time": "2026-12-11T19:00:00+00:00",
+          "predicted_aqi": 116.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 105.5,
+          "forecast_time": "2026-12-11T20:00:00+00:00",
+          "predicted_aqi": 115.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 104.2,
+          "forecast_time": "2026-12-11T21:00:00+00:00",
+          "predicted_aqi": 114.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
-          "predicted_aqi": 104.9,
+          "forecast_time": "2026-12-11T22:00:00+00:00",
+          "predicted_aqi": 115.6,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 108.5,
+          "forecast_time": "2026-12-11T23:00:00+00:00",
+          "predicted_aqi": 115.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 111.0,
+          "forecast_time": "2026-12-12T00:00:00+00:00",
+          "predicted_aqi": 113.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:00:00+00:00",
+          "predicted_aqi": 112.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:00:00+00:00",
+          "predicted_aqi": 112.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:00:00+00:00",
+          "predicted_aqi": 114.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:00:00+00:00",
+          "predicted_aqi": 117.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:00:00+00:00",
+          "predicted_aqi": 119.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:00:00+00:00",
+          "predicted_aqi": 121.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:00:00+00:00",
+          "predicted_aqi": 122.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T08:00:00+00:00",
+          "predicted_aqi": 122.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T09:00:00+00:00",
+          "predicted_aqi": 124.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T10:00:00+00:00",
+          "predicted_aqi": 125.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T11:00:00+00:00",
+          "predicted_aqi": 126.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T12:00:00+00:00",
+          "predicted_aqi": 125.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T13:00:00+00:00",
+          "predicted_aqi": 124.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T14:00:00+00:00",
+          "predicted_aqi": 122.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:00:00+00:00",
+          "predicted_aqi": 125.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:00:00+00:00",
+          "predicted_aqi": 124.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:00:00+00:00",
+          "predicted_aqi": 124.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:00:00+00:00",
+          "predicted_aqi": 123.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:00:00+00:00",
+          "predicted_aqi": 123.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:00:00+00:00",
+          "predicted_aqi": 123.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:00:00+00:00",
+          "predicted_aqi": 122.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:00:00+00:00",
+          "predicted_aqi": 120.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:00:00+00:00",
+          "predicted_aqi": 117.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:00:00+00:00",
+          "predicted_aqi": 112.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:00:00+00:00",
+          "predicted_aqi": 109.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:00:00+00:00",
+          "predicted_aqi": 107.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:00:00+00:00",
+          "predicted_aqi": 105.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:00:00+00:00",
+          "predicted_aqi": 103.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:00:00+00:00",
+          "predicted_aqi": 102.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:00:00+00:00",
+          "predicted_aqi": 101.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T07:00:00+00:00",
+          "predicted_aqi": 104.0,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
-        "avg_aqi": 105,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 13
+        "label": "Sun, 13 Dec \u00b7 10:30 AM \u2013 12:30 PM IST",
+        "avg_aqi": 102,
+        "date_str": "Sun, 13 Dec",
+        "start_idx": 45
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
-        "avg_aqi": 105,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 9
+        "label": "Sat, 12 Dec \u00b7 6:30 AM \u2013 8:30 AM IST",
+        "avg_aqi": 112,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 6
       }
     },
     "pune": {
@@ -611,118 +1386,273 @@
       "station_id": "open-meteo-pune",
       "lat": 18.5204,
       "lon": 73.8567,
-      "time": "2026-12-07T07:00:00+00:00",
-      "aqi": 131.0,
-      "cpcb_aqi": 178.0,
-      "pm25": 43.7,
-      "pm10": 45.8,
-      "no2": 0.7,
-      "co": 0.298,
-      "so2": 12.6,
-      "o3": 153.0,
+      "time": "2026-12-11T07:00:00+00:00",
+      "aqi": 164.0,
+      "cpcb_aqi": 272.0,
+      "pm25": 40.6,
+      "pm10": 43.2,
+      "no2": 0.0,
+      "co": 0.383,
+      "so2": 11.3,
+      "o3": 197.0,
       "prominent_pollutant": "Ozone",
       "source_type": "atmospheric_model",
-      "freshness_label": "\ud83d\udd34 Stale (12:30 PM IST \u00b7 32 hrs 29 mins ago)",
-      "rolling_cpcb_aqi": 106,
+      "freshness_label": "\ud83d\udfe2 Live (12:30 PM IST \u00b7 59 mins ago)",
+      "rolling_cpcb_aqi": 175,
       "rolling_category": "Moderate",
       "forecast_48h": [
         {
-          "forecast_time": "2026-12-08T15:00:00+00:00",
-          "predicted_aqi": 97.4,
+          "forecast_time": "2026-12-11T08:00:00+00:00",
+          "predicted_aqi": 185.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T16:00:00+00:00",
-          "predicted_aqi": 101.3,
+          "forecast_time": "2026-12-11T09:00:00+00:00",
+          "predicted_aqi": 164.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T17:00:00+00:00",
-          "predicted_aqi": 101.0,
+          "forecast_time": "2026-12-11T10:00:00+00:00",
+          "predicted_aqi": 153.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T18:00:00+00:00",
-          "predicted_aqi": 102.2,
+          "forecast_time": "2026-12-11T11:00:00+00:00",
+          "predicted_aqi": 149.8,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T19:00:00+00:00",
-          "predicted_aqi": 103.8,
+          "forecast_time": "2026-12-11T12:00:00+00:00",
+          "predicted_aqi": 147.0,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T20:00:00+00:00",
-          "predicted_aqi": 101.8,
+          "forecast_time": "2026-12-11T13:00:00+00:00",
+          "predicted_aqi": 142.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T21:00:00+00:00",
-          "predicted_aqi": 100.3,
+          "forecast_time": "2026-12-11T14:00:00+00:00",
+          "predicted_aqi": 140.1,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T22:00:00+00:00",
-          "predicted_aqi": 99.2,
+          "forecast_time": "2026-12-11T15:00:00+00:00",
+          "predicted_aqi": 137.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-08T23:00:00+00:00",
-          "predicted_aqi": 98.1,
+          "forecast_time": "2026-12-11T16:00:00+00:00",
+          "predicted_aqi": 131.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T00:00:00+00:00",
+          "forecast_time": "2026-12-11T17:00:00+00:00",
+          "predicted_aqi": 127.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T18:00:00+00:00",
+          "predicted_aqi": 123.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T19:00:00+00:00",
+          "predicted_aqi": 118.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T20:00:00+00:00",
+          "predicted_aqi": 113.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T21:00:00+00:00",
+          "predicted_aqi": 110.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T22:00:00+00:00",
+          "predicted_aqi": 108.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-11T23:00:00+00:00",
+          "predicted_aqi": 104.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T00:00:00+00:00",
+          "predicted_aqi": 100.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T01:00:00+00:00",
+          "predicted_aqi": 96.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T02:00:00+00:00",
+          "predicted_aqi": 94.2,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T03:00:00+00:00",
+          "predicted_aqi": 90.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T04:00:00+00:00",
+          "predicted_aqi": 88.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T05:00:00+00:00",
+          "predicted_aqi": 90.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T06:00:00+00:00",
+          "predicted_aqi": 91.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T07:00:00+00:00",
           "predicted_aqi": 93.9,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T01:00:00+00:00",
-          "predicted_aqi": 89.0,
+          "forecast_time": "2026-12-12T08:00:00+00:00",
+          "predicted_aqi": 93.3,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T02:00:00+00:00",
-          "predicted_aqi": 87.3,
+          "forecast_time": "2026-12-12T09:00:00+00:00",
+          "predicted_aqi": 91.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T03:00:00+00:00",
-          "predicted_aqi": 85.8,
+          "forecast_time": "2026-12-12T10:00:00+00:00",
+          "predicted_aqi": 92.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T04:00:00+00:00",
-          "predicted_aqi": 83.8,
+          "forecast_time": "2026-12-12T11:00:00+00:00",
+          "predicted_aqi": 93.5,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T05:00:00+00:00",
-          "predicted_aqi": 84.8,
+          "forecast_time": "2026-12-12T12:00:00+00:00",
+          "predicted_aqi": 92.4,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T06:00:00+00:00",
-          "predicted_aqi": 85.7,
+          "forecast_time": "2026-12-12T13:00:00+00:00",
+          "predicted_aqi": 92.7,
           "model_version": "lgbm_v1"
         },
         {
-          "forecast_time": "2026-12-09T07:00:00+00:00",
-          "predicted_aqi": 86.2,
+          "forecast_time": "2026-12-12T14:00:00+00:00",
+          "predicted_aqi": 91.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T15:00:00+00:00",
+          "predicted_aqi": 90.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T16:00:00+00:00",
+          "predicted_aqi": 88.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T17:00:00+00:00",
+          "predicted_aqi": 87.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T18:00:00+00:00",
+          "predicted_aqi": 88.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T19:00:00+00:00",
+          "predicted_aqi": 86.6,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T20:00:00+00:00",
+          "predicted_aqi": 86.1,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T21:00:00+00:00",
+          "predicted_aqi": 85.9,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T22:00:00+00:00",
+          "predicted_aqi": 84.4,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-12T23:00:00+00:00",
+          "predicted_aqi": 84.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T00:00:00+00:00",
+          "predicted_aqi": 83.5,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T01:00:00+00:00",
+          "predicted_aqi": 82.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T02:00:00+00:00",
+          "predicted_aqi": 80.8,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T03:00:00+00:00",
+          "predicted_aqi": 78.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T04:00:00+00:00",
+          "predicted_aqi": 76.3,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T05:00:00+00:00",
+          "predicted_aqi": 77.0,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T06:00:00+00:00",
+          "predicted_aqi": 78.7,
+          "model_version": "lgbm_v1"
+        },
+        {
+          "forecast_time": "2026-12-13T07:00:00+00:00",
+          "predicted_aqi": 80.3,
           "model_version": "lgbm_v1"
         }
       ],
       "safest_window": {
-        "label": "Wed, 09 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
-        "avg_aqi": 84,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 13
+        "label": "Sun, 13 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
+        "avg_aqi": 77,
+        "date_str": "Sun, 13 Dec",
+        "start_idx": 44
       },
       "tomorrow_safest_window": {
-        "label": "Wed, 09 Dec \u00b7 9:30 AM \u2013 11:30 AM IST",
-        "avg_aqi": 84,
-        "date_str": "Wed, 09 Dec",
-        "start_idx": 9
+        "label": "Sat, 12 Dec \u00b7 10:30 PM \u2013 12:30 AM IST",
+        "avg_aqi": 88,
+        "date_str": "Sat, 12 Dec",
+        "start_idx": 22
       }
     }
   }
