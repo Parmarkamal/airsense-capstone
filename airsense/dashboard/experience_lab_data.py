@@ -973,9 +973,11 @@ def get_crisis_replay_frames() -> dict[str, Any]:
                 GROUP BY hr, city
                 ORDER BY hr ASC, city ASC;
             """)
-            df = pd.read_sql(
-                window_sql,
+            from consumer.db import read_sql_df
+
+            df = read_sql_df(
                 conn,
+                window_sql,
                 params={
                     "start_t": peak_hr - timedelta(hours=24),
                     "end_t": peak_hr + timedelta(hours=23),

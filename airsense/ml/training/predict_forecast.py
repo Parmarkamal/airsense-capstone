@@ -96,7 +96,7 @@ def generate_city_48h_forecast(
     if np.isnan(no2_series[0]):
         no2_series[0] = aqi_series[0] * 0.15
 
-    timestamps = list(history["time"].values)
+    timestamps = history["time"].tolist()
     forecast_records = []
 
     for step in range(1, horizon_hours + 1):
@@ -215,8 +215,10 @@ def run_all_forecasts_and_save(engine: Engine) -> int:
             ORDER BY time DESC
             LIMIT 200;
         """)
+        from consumer.db import read_sql_df
+
         with engine.connect() as conn:
-            history_df = pd.read_sql(query, conn, params={"city": city})
+            history_df = read_sql_df(conn, query, params={"city": city})
 
         if history_df.empty:
             logger.warning("No history in DB for %s — skipping.", city)
@@ -235,12 +237,14 @@ def run_all_forecasts_and_save(engine: Engine) -> int:
         total_records += len(city_forecasts)
 
     if all_forecasts:
+        from consumer.db import write_df_to_table
+
         df_forecasts = pd.DataFrame(all_forecasts)
         # Upsert into aqi_forecasts
         with engine.begin() as conn:
             # Delete older forecasts to keep table fresh
             conn.execute(text("DELETE FROM aqi_forecasts;"))
-            df_forecasts.to_sql("aqi_forecasts", conn, if_exists="append", index=False, chunksize=500)
+            write_df_to_table(conn, "aqi_forecasts", df_forecasts, chunksize=500)
         print(f"✅ Stored {total_records} predicted data points into TimescaleDB table `aqi_forecasts`!")
 
     return total_records
@@ -256,8 +260,10 @@ def get_forecast_from_db(engine: Engine, city_slug: str) -> pd.DataFrame:
         LIMIT 48;
     """)
     try:
+        from consumer.db import read_sql_df
+
         with engine.connect() as conn:
-            df = pd.read_sql(query, conn, params={"city": city_slug})
+            df = read_sql_df(conn, query, params={"city": city_slug})
         return df
     except Exception as exc:
         logger.error("Failed to query forecasts for %s: %s", city_slug, exc)

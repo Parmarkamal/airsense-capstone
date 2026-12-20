@@ -29,6 +29,7 @@ from common.cpcb_calculator import (
     convert_co_ug_to_mg,
     get_cpcb_category,
 )
+from consumer.db import read_sql_df
 
 logger = logging.getLogger("airsense.dashboard.data")
 
@@ -165,7 +166,7 @@ def get_latest_readings_all_cities(_engine: Engine) -> pd.DataFrame:
     """)
     try:
         with _engine.connect() as conn:
-            df = pd.read_sql(query, conn)
+            df = read_sql_df(conn, query)
         if df.empty:
             return df
 
@@ -233,7 +234,7 @@ def get_city_rolling_cpcb_aqi(_engine: Engine, city_slug: str) -> dict[str, Any]
     """)
     try:
         with _engine.connect() as conn:
-            df = pd.read_sql(query, conn, params={"city_slug": city_slug})
+            df = read_sql_df(conn, query, params={"city_slug": city_slug})
         if df.empty:
             return {
                 "aqi": None,
@@ -326,7 +327,7 @@ def get_city_history(_engine: Engine, city_slug: str, limit: int = 48) -> pd.Dat
     """)
     try:
         with _engine.connect() as conn:
-            df = pd.read_sql(query, conn, params={"city_slug": city_slug})
+            df = read_sql_df(conn, query, params={"city_slug": city_slug})
         if not df.empty:
             df = df.sort_values(by="time", ascending=True).reset_index(drop=True)
         return df
@@ -378,7 +379,7 @@ def get_city_forecast(_engine: Engine, city_slug: str) -> pd.DataFrame:
     """)
     try:
         with _engine.connect() as conn:
-            df = pd.read_sql(query, conn, params={"city_slug": city_slug})
+            df = read_sql_df(conn, query, params={"city_slug": city_slug})
 
         # Self-healing: auto-regenerate fresh 48h projections if table has expired
         if len(df) < 12:
@@ -387,7 +388,7 @@ def get_city_forecast(_engine: Engine, city_slug: str) -> pd.DataFrame:
                 logger.info("Forecast for %s has <12 future hours; auto-regenerating fresh 48h forecast...", city_slug)
                 run_all_forecasts_and_save(_engine)
                 with _engine.connect() as conn:
-                    df = pd.read_sql(query, conn, params={"city_slug": city_slug})
+                    df = read_sql_df(conn, query, params={"city_slug": city_slug})
             except Exception as auto_exc:
                 logger.warning("Auto-forecast regeneration fallback error: %s", auto_exc)
 

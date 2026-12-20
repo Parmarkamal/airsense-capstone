@@ -28,7 +28,7 @@ from sqlalchemy import (
     create_engine,
     text,
 )
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger("airsense.db")
@@ -194,3 +194,82 @@ def log_validation_error(engine: Engine, raw: dict[str, Any], errors: list[str])
             conn.execute(stmt)
     except SQLAlchemyError as exc:
         logger.warning("Could not log validation error to DB: %s", exc)
+
+
+def read_sql_df(
+    conn_or_engine: Engine | Connection,
+    query: str | Any,
+    params: dict[str, Any] | None = None,
+):
+    """Execute a SQL query via SQLAlchemy and return results as a DataFrame.
+
+    Avoids pandas' optional-dependency SQLAlchemy check (which breaks under
+    pandas 3.1.x + SQLAlchemy 2.0.36) by executing directly through SQLAlchemy
+    Core and constructing the DataFrame from fetched rows and column keys.
+    """
+    import pandas as pd
+
+    stmt = text(query) if isinstance(query, str) else query
+    bind_params = params or {}
+
+    if isinstance(conn_or_engine, Engine):
+        with conn_or_engine.connect() as conn:
+            res = conn.execute(stmt, bind_params)
+            rows = res.fetchall()
+            cols = list(res.keys())
+    else:
+        res = conn_or_engine.execute(stmt, bind_params)
+        rows = res.fetchall()
+        cols = list(res.keys())
+
+    return pd.DataFrame(rows, columns=cols)
+
+
+def _clean_sql_value(val: Any) -> Any:
+    import pandas as pd
+
+    if val is None:
+        return None
+    try:
+        na_check = pd.isna(val)
+        if isinstance(na_check, bool) and na_check:
+            return None
+        if hasattr(na_check, "item") and na_check.ndim == 0 and bool(na_check):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(val, pd.Timestamp):
+        return val.to_pydatetime()
+    if hasattr(val, "item"):
+        return val.item()
+    return val
+
+
+def write_df_to_table(
+    conn_or_engine: Engine | Connection,
+    table_name: str,
+    df: Any,
+    *,
+    chunksize: int = 500,
+) -> int:
+    """Insert a DataFrame into an existing SQL table via SQLAlchemy Core."""
+    if df.empty:
+        return 0
+
+    records = [
+        {k: _clean_sql_value(v) for k, v in rec.items()}
+        for rec in df.to_dict(orient="records")
+    ]
+
+    def _exec_insert(conn: Connection) -> None:
+        table = Table(table_name, MetaData(), autoload_with=conn)
+        for idx in range(0, len(records), chunksize):
+            conn.execute(table.insert(), records[idx : idx + chunksize])
+
+    if isinstance(conn_or_engine, Engine):
+        with conn_or_engine.begin() as conn:
+            _exec_insert(conn)
+    else:
+        _exec_insert(conn_or_engine)
+
+    return len(records)

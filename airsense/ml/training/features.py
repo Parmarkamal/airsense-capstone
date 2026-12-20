@@ -55,7 +55,7 @@ def create_features(df: pd.DataFrame, is_training: bool = True) -> pd.DataFrame:
 
     # 1. Calendar Features
     df["hour"] = df["time"].dt.hour
-    df["day_of_week"] = df["time"].dt.dayofweek
+    df["day_of_week"] = df["time"].dt.day_of_week
     df["is_weekend"] = df["day_of_week"].isin([5, 6]).astype(int)
 
     # 2. Cyclical Transforms (ensures smooth distance between 23:00 and 00:00)

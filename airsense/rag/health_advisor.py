@@ -23,8 +23,10 @@ import sys
 import types
 from pathlib import Path
 
-# Windows runtime guard: prevent chromadb unused ONNX import crash
+# Windows runtime guard: prevent chromadb unused ONNX import crash & HF network hang
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 if "onnxruntime" not in sys.modules:
     try:
         import onnxruntime  # noqa: F401
@@ -206,9 +208,17 @@ def _get_embedding_fn():
     """Lazy-load the SentenceTransformer embedding function only when needed for query embedding."""
     global _CACHED_EMBEDDING_FN
     if _CACHED_EMBEDDING_FN is None:
-        _CACHED_EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name="all-MiniLM-L6-v2"
-        )
+        try:
+            _CACHED_EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
+                model_name="all-MiniLM-L6-v2"
+            )
+        except Exception:
+            # Retry online once if local HF cache was not yet populated
+            os.environ["HF_HUB_OFFLINE"] = "0"
+            os.environ["TRANSFORMERS_OFFLINE"] = "0"
+            _CACHED_EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
+                model_name="all-MiniLM-L6-v2"
+            )
     return _CACHED_EMBEDDING_FN
 
 
@@ -324,7 +334,7 @@ def _query_ollama(prompt: str, model: str) -> str:
         response = requests.post(
             f"{OLLAMA_BASE_URL}/api/generate",
             json=payload,
-            timeout=12,            # 12s fast ceiling: snappy response, never hangs
+            timeout=25,            # Allows cold CPU model load without premature timeout
         )
         if response.status_code == 200:
             return response.json().get("response", "").strip()

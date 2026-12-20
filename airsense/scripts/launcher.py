@@ -171,7 +171,7 @@ def ensure_timescaledb() -> bool:
 
     subprocess.run(["docker", "compose", "up", "-d"], cwd=str(AIRSENSE_ROOT), check=False)
 
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if check_db_ready():
             print("[OK]  TimescaleDB is ONLINE on port 5433.")
@@ -182,20 +182,39 @@ def ensure_timescaledb() -> bool:
     return False
 
 
+def _warmup_ollama_async() -> None:
+    """Pre-load the configured LLM into Ollama memory in the background."""
+    code = (
+        "import json, urllib.request; "
+        "from common.config import load_settings; "
+        "m = load_settings().get('ollama', {}).get('model', 'llama3.2:3b'); "
+        "req = urllib.request.Request('http://127.0.0.1:11434/api/generate', "
+        "data=json.dumps({'model': m, 'prompt': 'hi', 'stream': False, 'keep_alive': '30m', 'options': {'num_predict': 1}}).encode(), "
+        "headers={'Content-Type': 'application/json'}); "
+        "urllib.request.urlopen(req, timeout=45).read()"
+    )
+    try:
+        spawn_minimized([sys.executable, "-c", code], no_window=True)
+    except Exception:
+        pass
+
+
 def ensure_ollama() -> None:
     print("[2/6] Checking Ollama Local LLM (Port 11434)...")
     if is_ollama_online():
         print("[OK]  Ollama is ONLINE on port 11434.")
+        _warmup_ollama_async()
         return
 
     ollama_exe = shutil.which("ollama")
     if ollama_exe:
         print("      Starting Ollama server...")
         spawn_minimized([ollama_exe, "serve"], no_window=True)
-        deadline = time.monotonic() + 12
+        deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if is_ollama_online():
                 print("[OK]  Ollama is ONLINE on port 11434.")
+                _warmup_ollama_async()
                 return
             time.sleep(0.5)
 
@@ -217,15 +236,36 @@ def clean_kafka_locks() -> None:
             shutil.rmtree(p, ignore_errors=True)
 
 
-def ensure_kafka() -> bool:
+def _start_kafka_broker() -> bool:
+    print("      Starting Kafka Broker (Port 9092, Heap: 512 MB)...")
+    kafka_env = os.environ.copy()
+    kafka_env["KAFKA_HEAP_OPTS"] = "-Xmx512m -Xms512m"
+    spawn_minimized(
+        [
+            "cmd",
+            "/c",
+            r"bin\windows\kafka-server-start.bat",
+            r"config\server.properties",
+        ],
+        cwd=KAFKA_DIR,
+        env=kafka_env,
+    )
+    return wait_for_port("127.0.0.1", 9092, 45)
+
+
+def ensure_kafka() -> tuple[bool, bool]:
+    """Ensure ZooKeeper and Kafka are online. Returns (ok, kafka_was_restarted)."""
     print("[3/6] Checking ZooKeeper (2181) & Kafka Broker (9092)...")
     if not (KAFKA_DIR / "bin" / "windows" / "kafka-server-start.bat").exists():
         print(f"[ERROR] Kafka not found at {KAFKA_DIR}.")
-        return False
+        return False, False
 
+    kafka_was_restarted = False
     if not is_port_open("127.0.0.1", 9092):
+        kafka_was_restarted = True
         clean_kafka_locks()
-        if not is_port_open("127.0.0.1", 2181):
+        zk_was_running = is_port_open("127.0.0.1", 2181)
+        if not zk_was_running:
             print("      Starting ZooKeeper (Port 2181)...")
             spawn_minimized(
                 [
@@ -236,27 +276,21 @@ def ensure_kafka() -> bool:
                 ],
                 cwd=KAFKA_DIR,
             )
-            if not wait_for_port("127.0.0.1", 2181, 20):
+            if not wait_for_port("127.0.0.1", 2181, 25):
                 print("[ERROR] ZooKeeper did not bind port 2181 in time.")
-                return False
+                return False, False
+        else:
+            # ZooKeeper sessionTimeout is 6000ms; wait so any prior /brokers/ids/0 expires cleanly
+            time.sleep(6.5)
         print("[OK]  ZooKeeper is ONLINE on port 2181.")
 
-        print("      Starting Kafka Broker (Port 9092, Heap: 512 MB)...")
-        kafka_env = os.environ.copy()
-        kafka_env["KAFKA_HEAP_OPTS"] = "-Xmx512m -Xms512m"
-        spawn_minimized(
-            [
-                "cmd",
-                "/c",
-                r"bin\windows\kafka-server-start.bat",
-                r"config\server.properties",
-            ],
-            cwd=KAFKA_DIR,
-            env=kafka_env,
-        )
-        if not wait_for_port("127.0.0.1", 9092, 25):
-            print("[ERROR] Kafka Broker did not bind port 9092 in time.")
-            return False
+        if not _start_kafka_broker():
+            print("[WARN] First Kafka start timed out — cleaning locks and retrying after ZK session expiry...")
+            clean_kafka_locks()
+            time.sleep(7.0)
+            if not _start_kafka_broker():
+                print("[ERROR] Kafka Broker did not bind port 9092 in time.")
+                return False, False
 
     print("[OK]  Kafka Broker is ONLINE on port 9092.")
 
@@ -281,23 +315,50 @@ def ensure_kafka() -> bool:
         capture_output=True,
         check=False,
     )
+    # Wait until partition 0 has an elected leader so Cycle 1 never times out
+    for _ in range(10):
+        desc = subprocess.run(
+            [
+                "cmd",
+                "/c",
+                str(topics_bat),
+                "--describe",
+                "--topic",
+                "aqi_raw",
+                "--bootstrap-server",
+                "localhost:9092",
+            ],
+            cwd=str(KAFKA_DIR),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if "Leader:" in (desc.stdout or "") and "Leader: none" not in (desc.stdout or ""):
+            break
+        time.sleep(1.0)
     print('[OK]  Kafka topic "aqi_raw" verified.')
-    return True
+    return True, kafka_was_restarted
 
 
-def ensure_consumer_and_ingestion() -> None:
+def ensure_consumer_and_ingestion(force_restart: bool = False) -> None:
     print("[4/6] Ensuring Kafka Consumer (TimescaleDB writer)...")
-    if find_python_pids("kafka_consumer.py"):
+    consumer_pids = find_python_pids("kafka_consumer.py")
+    if consumer_pids and not force_restart:
         print("[OK]  Kafka Consumer is ALREADY running.")
     else:
+        for pid in consumer_pids:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False)
         spawn_minimized([sys.executable, str(AIRSENSE_ROOT / "consumer" / "kafka_consumer.py")])
         time.sleep(2.0)
         print("[OK]  Kafka Consumer started.")
 
     print("[5/6] Ensuring Live Hybrid Ingestion Daemon (WAQI + Open-Meteo)...")
-    if find_python_pids("fetch_daemon.py"):
+    daemon_pids = find_python_pids("fetch_daemon.py")
+    if daemon_pids and not force_restart:
         print("[OK]  Live Ingestion Daemon is ALREADY running.")
     else:
+        for pid in daemon_pids:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False)
         spawn_minimized([sys.executable, str(AIRSENSE_ROOT / "ingestion" / "fetch_daemon.py")])
         print("[OK]  Live Ingestion Daemon started (Cycle 1 fetching now, then hourly).")
 
@@ -306,7 +367,7 @@ def ensure_consumer_and_ingestion() -> None:
         [
             sys.executable,
             "-c",
-            "import time, subprocess, sys; time.sleep(10); subprocess.run([sys.executable, 'scripts/export_powerbi_data.py'], check=False)",
+            "import time, subprocess, sys; time.sleep(25); subprocess.run([sys.executable, 'scripts/export_powerbi_data.py'], check=False)",
         ],
         no_window=True,
     )
@@ -362,9 +423,10 @@ def cmd_start(open_browser: bool) -> int:
     if not ensure_timescaledb():
         return 1
     ensure_ollama()
-    if not ensure_kafka():
+    kafka_ok, kafka_restarted = ensure_kafka()
+    if not kafka_ok:
         return 1
-    ensure_consumer_and_ingestion()
+    ensure_consumer_and_ingestion(force_restart=kafka_restarted)
     ensure_web_apps(open_browser=open_browser)
     return 0
 

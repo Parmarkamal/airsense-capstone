@@ -180,12 +180,14 @@ def main():
     try:
         settings = load_settings(PROJECT_ROOT / "config.yaml")
         engine = create_db_engine(settings)
+        from consumer.db import write_df_to_table
+
         with engine.begin() as conn:
             # Insert with ON CONFLICT DO NOTHING
             df_insert = df_all.copy()
             df_insert["time"] = pd.to_datetime(df_insert["time"])
             df_insert["fetched_at"] = pd.to_datetime(df_insert["fetched_at"])
-            df_insert.to_sql("aqi_readings", conn, if_exists="append", index=False, chunksize=1000)
+            write_df_to_table(conn, "aqi_readings", df_insert, chunksize=1000)
         print("✅ Backfilled records successfully into TimescaleDB!")
     except Exception as exc:
         print(f"⚠️ Note: Database backfill encountered: {exc} (CSV is ready for ML training)")

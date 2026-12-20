@@ -133,8 +133,10 @@ def extract_raw_readings(settings: dict[str, Any], limit: int = 5000) -> pd.Data
                 ORDER BY hr DESC
                 LIMIT {limit};
             """
+            from consumer.db import read_sql_df
+
             with engine.connect() as conn:
-                df = pd.read_sql(sql, conn)
+                df = read_sql_df(conn, sql)
                 if not df.empty:
                     df = df.sort_values("time", ascending=True).reset_index(drop=True)
         except Exception:

@@ -27,15 +27,18 @@ IF EXIST ".venv\Scripts\activate.bat" (
     echo [AirSense] No venv found — using system Python
 )
 
+set "PY_EXE=C:\Users\parma\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0\python.exe"
+if not exist "%PY_EXE%" set "PY_EXE=python"
+
 echo [AirSense] Running fetch_aqi.py...
-python ingestion\fetch_aqi.py
+"%PY_EXE%" ingestion\fetch_aqi.py
 
 IF %ERRORLEVEL% EQU 0 (
     echo.
     echo [AirSense] Fetch completed successfully.
     IF EXIST "scripts\export_powerbi_data.py" (
         echo [AirSense] Refreshing Power BI datasets...
-        python scripts\export_powerbi_data.py
+        "%PY_EXE%" scripts\export_powerbi_data.py
     )
 ) ELSE IF %ERRORLEVEL% EQU 2 (
     echo.
@@ -43,7 +46,7 @@ IF %ERRORLEVEL% EQU 0 (
     echo        Check logs\airsense.log for details.
     IF EXIST "scripts\export_powerbi_data.py" (
         echo [AirSense] Refreshing Power BI datasets...
-        python scripts\export_powerbi_data.py
+        "%PY_EXE%" scripts\export_powerbi_data.py
     )
 ) ELSE (
     echo.

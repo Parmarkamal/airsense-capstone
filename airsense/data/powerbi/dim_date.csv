@@ -1,10 +1,4 @@
 DateKey,FullDate,Year,Quarter,Month,MonthName,MonthShort,DayOfMonth,DayOfWeek,DayName,IsWeekend
-20261006,2026-10-06,2026,Q4,10,October,Oct,6,2,Tuesday,0
-20261007,2026-10-07,2026,Q4,10,October,Oct,7,3,Wednesday,0
-20261008,2026-10-08,2026,Q4,10,October,Oct,8,4,Thursday,0
-20261009,2026-10-09,2026,Q4,10,October,Oct,9,5,Friday,0
-20261010,2026-10-10,2026,Q4,10,October,Oct,10,6,Saturday,1
-20261011,2026-10-11,2026,Q4,10,October,Oct,11,7,Sunday,1
 20261012,2026-10-12,2026,Q4,10,October,Oct,12,1,Monday,0
 20261013,2026-10-13,2026,Q4,10,October,Oct,13,2,Tuesday,0
 20261014,2026-10-14,2026,Q4,10,October,Oct,14,3,Wednesday,0
@@ -38,3 +32,10 @@ DateKey,FullDate,Year,Quarter,Month,MonthName,MonthShort,DayOfMonth,DayOfWeek,Da
 20261209,2026-12-09,2026,Q4,12,December,Dec,9,3,Wednesday,0
 20261210,2026-12-10,2026,Q4,12,December,Dec,10,4,Thursday,0
 20261211,2026-12-11,2026,Q4,12,December,Dec,11,5,Friday,0
+20261214,2026-12-14,2026,Q4,12,December,Dec,14,1,Monday,0
+20261215,2026-12-15,2026,Q4,12,December,Dec,15,2,Tuesday,0
+20261216,2026-12-16,2026,Q4,12,December,Dec,16,3,Wednesday,0
+20261217,2026-12-17,2026,Q4,12,December,Dec,17,4,Thursday,0
+20261218,2026-12-18,2026,Q4,12,December,Dec,18,5,Friday,0
+20261219,2026-12-19,2026,Q4,12,December,Dec,19,6,Saturday,1
+20261220,2026-12-20,2026,Q4,12,December,Dec,20,7,Sunday,1
