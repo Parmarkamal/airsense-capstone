@@ -5,7 +5,7 @@ REM 1) Pulls latest live telemetry into TimescaleDB (gracefully continues if off
 REM 2) Exports updated Kimball Star Schema CSVs into data\powerbi\
 
 echo ========================================================
-echo   AirSense: Fetching Live Telemetry & Exporting Power BI...
+echo   AirSense: Fetching Live Telemetry and Exporting Power BI...
 echo ========================================================
 
 cd /d "%~dp0\.."
