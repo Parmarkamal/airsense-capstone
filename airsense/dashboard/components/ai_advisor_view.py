@@ -206,15 +206,19 @@ def render_ai_advisor_view(
     df_latest : pd.DataFrame | None
         Latest AQI readings for all cities (to inject as live context into RAG).
     """
-    # Lazy import to avoid loading at startup if not needed
+    # Lazy import with auto-reload guard if Streamlit cached an older module version in sys.modules
     try:
-        from rag.health_advisor import (
-            ask_health_advisor,
-            finalize_streamed_answer,
-            is_knowledge_base_ready,
-            is_ollama_running,
-            prepare_advisor_stream,
-        )
+        import importlib
+        import rag.health_advisor as _ha
+
+        if not hasattr(_ha, "prepare_advisor_stream") or not hasattr(_ha, "finalize_streamed_answer"):
+            _ha = importlib.reload(_ha)
+
+        ask_health_advisor = _ha.ask_health_advisor
+        finalize_streamed_answer = _ha.finalize_streamed_answer
+        is_knowledge_base_ready = _ha.is_knowledge_base_ready
+        is_ollama_running = _ha.is_ollama_running
+        prepare_advisor_stream = _ha.prepare_advisor_stream
     except ImportError as e:
         st.error(f"RAG module could not be loaded: {e}")
         return
