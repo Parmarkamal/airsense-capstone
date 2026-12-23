@@ -223,12 +223,23 @@ def render_ai_advisor_view(
         st.error(f"RAG module could not be loaded: {e}")
         return
 
-    st.subheader("🤖 AI Health Advisor — Powered by Local LLM + WHO/CPCB Knowledge Base")
+    st.markdown("<h4 style='margin-top:0; margin-bottom:2px;'>🤖 Private AI Health Advisor — Safe, Open-Book Guidance for Your City</h4>", unsafe_allow_html=True)
     st.markdown(
-        "Ask any air quality or health question. Answers are grounded in official **WHO 2021 Air Quality Guidelines** "
-        "and **CPCB NAAQS India** standards, enhanced with your **live city AQI readings**. "
-        "Everything runs **100% locally on your laptop** — no internet required for the AI."
+        "<p style='color:#94A3B8; font-size:13px; margin-top:0; margin-bottom:10px;'>"
+        "A bare AQI number does not tell a child, runner, or asthma patient what to do. Ask any air-health question—answered locally from official WHO and Indian CPCB books with zero cloud leaks."
+        "</p>",
+        unsafe_allow_html=True,
     )
+    with st.expander("💡 How This AI Works Without Guessing (5-Step Open-Book Summary)", expanded=False):
+        st.markdown("""
+- **What is RAG?** Retrieval-Augmented Generation — like an **honest student taking an open-book exam** using only official **WHO (2021) & CPCB** rulebooks, never guessing from memory.
+- **1. Guard (Domain Filter):** Blocks off-topic questions (stocks, code, jokes) and medicine dosage requests at the door.
+- **2. Librarian (ChromaDB):** Searches the official WHO/CPCB books and pulls the **Top-3 most relevant pages**.
+- **3. Honesty Check (0.75 Cosine Gate):** Checks if those pages truly match; if distance is `> 0.75`, the AI refuses to guess and shows verified static CPCB guidance instead.
+- **4. Writer (Local Ollama `llama3.2:3b`):** Summarizes **only** those 3 verified pages + your city's live AQI—100% on this laptop with zero internet privacy leaks.
+- **5. Disclaimer (Safety Notice):** Always attaches a clear medical warning advising users to consult a doctor for symptoms.
+- *Quick Memory Formula:* **`G-L-H-W-D`** — *Guard checks → Librarian finds → Honesty stops guessing → Writer summarizes → Disclaimer warns.*
+        """)
     
     # ── System Status Indicators ──────────────────────────────────────────────
     col_status1, col_status2, col_status3 = st.columns(3)
@@ -467,3 +478,31 @@ def render_ai_advisor_view(
         4. The local LLM (Ollama) generates an answer grounded in these sources
         5. No data leaves your laptop — fully private
         """)
+
+    st.markdown("<h5 style='margin-top:16px; margin-bottom:8px;'>⚡ How This Advisor Beats Regular Chatbots & AQI Apps</h5>", unsafe_allow_html=True)
+    adv_cmp_cols = st.columns(3)
+    adv_cmp_cards = [
+        (
+            "1. Open-Book Facts (No Guessing)",
+            "Unlike generic chatbots that can hallucinate medical advice, every answer is locked to retrieved WHO & CPCB rules.",
+            "#38BDF8",
+        ),
+        (
+            "2. 100% Private on Your Laptop",
+            "Powered locally by Ollama—zero personal health questions ever leave your computer to external cloud servers.",
+            "#10B981",
+        ),
+        (
+            "3. Connected to Live City Air",
+            "Regular AQI apps only show 1-line static tips; AirSense pairs your exact question with live TimescaleDB readings and 48-hour forecasts.",
+            "#F59E0B",
+        ),
+    ]
+    for col, (a_title, a_body, a_accent) in zip(adv_cmp_cols, adv_cmp_cards):
+        with col:
+            st.markdown(f"""
+            <div style="background:#141F35; border:1px solid #253554; border-top:3px solid {a_accent}; border-radius:10px; padding:12px 14px; min-height:118px;">
+                <div style="font-size:13px; font-weight:700; color:#F8FAFC; margin-bottom:6px;">{a_title}</div>
+                <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">{a_body}</div>
+            </div>
+            """, unsafe_allow_html=True)
