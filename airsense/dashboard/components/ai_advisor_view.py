@@ -102,7 +102,12 @@ def _format_forecast_context(engine: object | None, city_slug: str, city_display
             return ""
 
         lines: list[str] = []
-        for label, target_date in [("Today", today_date), ("Tomorrow", tomorrow_date)]:
+        day_after = today_date + timedelta(days=2)
+        for label, target_date in [
+            ("Today", today_date),
+            ("Tomorrow", tomorrow_date),
+            ("Day After Tomorrow", day_after),
+        ]:
             sub = df[df["ist_dt"].dt.date == target_date]
             if sub.empty:
                 continue
@@ -356,12 +361,13 @@ def render_ai_advisor_view(
     )
     with st.form(key="advisor_chat_form", clear_on_submit=True):
         q_col, btn_col = st.columns([5, 1])
+        nonce = int(st.session_state.get("chat_input_nonce", 0))
         with q_col:
             user_chat_input = st.text_input(
                 "Ask a health or air quality question:",
                 placeholder="Type your question here (e.g. Is it safe for an asthma patient to jog in Ahmedabad today?)",
                 label_visibility="collapsed",
-                key="advisor_text_input",
+                key=f"advisor_text_input_{nonce}",
             )
         with btn_col:
             ask_submitted = st.form_submit_button(
@@ -371,6 +377,7 @@ def render_ai_advisor_view(
             )
     if ask_submitted and user_chat_input and user_chat_input.strip():
         active_query = user_chat_input.strip()
+        st.session_state["chat_input_nonce"] = nonce + 1
 
     # ── Execute Query (Instant Handler for Quick Buttons, Pills & Chat Input) ──
     if active_query:
