@@ -1136,11 +1136,20 @@ def main():
     # VIEW 4: 48-HOUR AQI FORECAST
     # ═══════════════════════════════════════════════════════════════════════════
     elif selected_view == "🔮 48-Hour AQI Forecast":
-        st.subheader("🔮 Machine Learning 48-Hour AQI Forecasting")
+        st.markdown("<h4 style='margin-top:0; margin-bottom:2px;'>🔮 48-Hour AQI Forecast — Will Tomorrow's Air Get Better or Worse?</h4>", unsafe_allow_html=True)
         st.markdown(
-            "AI-powered 48-hour air quality forecast built with a **LightGBM** model using "
-            "recent trends and daily city patterns (validated with RMSE, MAE, and R² accuracy metrics)."
+            "<p style='color:#94A3B8; font-size:13px; margin-top:0; margin-bottom:10px;'>"
+            "Most apps drop a single guess without showing how sure they are. Our local LightGBM model predicts the next 48 hours with honest widening safety bands and transparent AI drivers."
+            "</p>",
+            unsafe_allow_html=True,
         )
+        with st.expander("💡 Why This Forecast Matters & How the AI Works (Quick Guide)", expanded=False):
+            st.markdown("""
+- **How It Sees 48 Hours Ahead:** LightGBM learns from 19 past time and pollution patterns, predicts the next hour, feeds that answer forward step by step, and generates 48 future hours in under 2 seconds.
+- **Why the Shaded Cone Gets Wider:** Just like a cyclone track widens further into the future, predicting 48 hours ahead naturally carries more uncertainty than predicting 1 hour ahead—showing honest 68% and 95% confidence ranges.
+- **Why LightGBM (Not ARIMA or LSTM):** Captures sudden non-linear city spikes better than ARIMA, runs fast on a normal laptop CPU without heavy LSTM GPU needs, and explains every prediction cleanly via SHAP.
+- **Zero Cheating (Walk-Forward Testing):** Never shuffles calendar dates—always trains strictly on past weeks and tests on unseen future days, tracked in MLflow.
+            """)
 
         # Model Metadata & Governance Banner
         meta = load_model_metadata()
@@ -1288,6 +1297,34 @@ def main():
 
             st.markdown("#### 🔬 SHAP Feature Importance — Explainability")
             st.plotly_chart(render_feature_importance_chart(), use_container_width=True, config={"displayModeBar": False})
+
+        st.markdown("<h5 style='margin-top:16px; margin-bottom:8px;'>⚡ How This Forecast Goes Beyond Regular AQI Apps</h5>", unsafe_allow_html=True)
+        fc_cmp_cols = st.columns(3)
+        fc_cmp_cards = [
+            (
+                "1. Honest Widening Confidence Cones",
+                "Consumer apps show one bare number—AirSense visualizes expanding 68% and 95% uncertainty ranges across all 48 hours.",
+                "#38BDF8",
+            ),
+            (
+                "2. Explainable AI (Zero Black Box)",
+                "Unlike proprietary weather forecasts, anyone can open the Governance tab above to inspect walk-forward benchmarks and SHAP feature drivers.",
+                "#10B981",
+            ),
+            (
+                "3. 100% Local Across All 6 Cities",
+                "Official SAFAR covers only 4 metros and CPCB SAMEER offers no 48h forecast—AirSense forecasts all 6 monitored cities locally on one laptop.",
+                "#F59E0B",
+            ),
+        ]
+        for col, (f_title, f_body, f_accent) in zip(fc_cmp_cols, fc_cmp_cards):
+            with col:
+                st.markdown(f"""
+                <div style="background:#141F35; border:1px solid #253554; border-top:3px solid {f_accent}; border-radius:10px; padding:12px 14px; min-height:118px;">
+                    <div style="font-size:13px; font-weight:700; color:#F8FAFC; margin-bottom:6px;">{f_title}</div>
+                    <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">{f_body}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
     # ═══════════════════════════════════════════════════════════════════════════
     # VIEW 5: AI HEALTH ADVISOR (RAG + Ollama LLM)
