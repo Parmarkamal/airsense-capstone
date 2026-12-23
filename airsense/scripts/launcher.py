@@ -189,7 +189,7 @@ def _warmup_ollama_async() -> None:
         "from common.config import load_settings; "
         "m = load_settings().get('ollama', {}).get('model', 'llama3.2:3b'); "
         "req = urllib.request.Request('http://127.0.0.1:11434/api/generate', "
-        "data=json.dumps({'model': m, 'prompt': 'hi', 'stream': False, 'keep_alive': '30m', 'options': {'num_predict': 1}}).encode(), "
+        "data=json.dumps({'model': m, 'prompt': 'hi', 'stream': False, 'keep_alive': '60m', 'options': {'num_predict': 1}}).encode(), "
         "headers={'Content-Type': 'application/json'}); "
         "urllib.request.urlopen(req, timeout=45).read()"
     )

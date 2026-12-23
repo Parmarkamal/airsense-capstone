@@ -307,33 +307,32 @@ def _select_model() -> str:
     return available[0]
 
 
-def _query_ollama(prompt: str, model: str) -> str:
-    """
-    Send a prompt to the local Ollama LLM and return the grounded response.
-    Uses generous CPU context/timeout + keep_alive so llama3.2:3b generates
-    complete ChatGPT-style answers without premature truncation or timeout.
-    """
+def _build_ollama_payload(prompt: str, model: str, *, stream: bool) -> dict:
     system_prompt = (
-        "You are AirSense, a smart, helpful Environmental Health & Air Quality Advisor for Indian cities. "
-        "Directly answer the user's exact question first, matching their age/health profile, requested city, "
-        "and exact calendar date and IST time windows from the provided Live & Forecast data. "
-        "Never invent numbers or dates not present in the context. "
-        "Use clear, friendly Markdown with concise bullets under 220 words."
+        "You are AirSense, an Environmental Health & Air Quality Advisor for Indian cities. "
+        "Directly answer the exact question first using the provided Live & Forecast data, exact dates, "
+        "and IST times. Keep answers clear, friendly, and under 100 words."
     )
-    payload = {
+    return {
         "model": model,
         "prompt": prompt,
         "system": system_prompt,
-        "stream": False,
-        "keep_alive": "30m",
+        "stream": stream,
+        "keep_alive": "60m",
         "options": {
             "temperature": 0.2,
             "top_p": 0.9,
-            "num_predict": 320,
-            "num_ctx": 2048,
+            "num_predict": 150,
+            "num_ctx": 1024,
         },
     }
-    
+
+
+def _query_ollama(prompt: str, model: str) -> str:
+    """
+    Send a prompt to the local Ollama LLM and return the grounded response.
+    """
+    payload = _build_ollama_payload(prompt, model, stream=False)
     try:
         response = requests.post(
             f"{OLLAMA_BASE_URL}/api/generate",
@@ -342,12 +341,38 @@ def _query_ollama(prompt: str, model: str) -> str:
         )
         if response.status_code == 200:
             return response.json().get("response", "").strip()
-        else:
-            return f"[Error] Ollama returned HTTP {response.status_code}: {response.text[:200]}"
+        return f"[Error] Ollama returned HTTP {response.status_code}: {response.text[:200]}"
     except requests.exceptions.ConnectionError:
         return "__OLLAMA_OFFLINE__"
     except requests.exceptions.Timeout:
         return "__OLLAMA_TIMEOUT__"
+
+
+def _stream_ollama_tokens(prompt: str, model: str):
+    """Yield response text chunks live from Ollama /api/generate (stream=True)."""
+    import json as _json
+
+    payload = _build_ollama_payload(prompt, model, stream=True)
+    with requests.post(
+        f"{OLLAMA_BASE_URL}/api/generate",
+        json=payload,
+        stream=True,
+        timeout=90,
+    ) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"Ollama HTTP {resp.status_code}")
+        for line in resp.iter_lines(decode_unicode=True):
+            if not line:
+                continue
+            try:
+                obj = _json.loads(line)
+            except Exception:
+                continue
+            chunk = obj.get("response", "")
+            if chunk:
+                yield chunk
+            if obj.get("done"):
+                break
 
 
 def build_rag_prompt(
@@ -356,52 +381,33 @@ def build_rag_prompt(
     live_context: str = "",
 ) -> str:
     """
-    Construct a concise, high-signal RAG prompt combining:
-    1. Retrieved official health guideline excerpts (WHO/CPCB)
-    2. Live AQI + 48-hour forecast dates/windows from AirSense
+    Construct a slim, high-signal RAG prompt combining:
+    1. Concise WHO/CPCB excerpts
+    2. Live AQI + 48-hour forecast dates/windows
     3. The user's exact question
     """
     context_sections = []
     for i, chunk in enumerate(retrieved_chunks[:2], 1):
         snippet = chunk["text"].strip()
-        if len(snippet) > 450:
-            snippet = snippet[:450].rsplit(" ", 1)[0] + "..."
-        context_sections.append(f"[Source {i}: {chunk['source']}]\n{snippet}")
-    
-    retrieved_context = "\n\n".join(context_sections) if context_sections else (
-        "No specific guidelines were retrieved for this question. "
-        "Please provide a general response based on common air quality health knowledge."
+        if len(snippet) > 260:
+            snippet = snippet[:260].rsplit(" ", 1)[0] + "..."
+        context_sections.append(f"[{chunk['source']}] {snippet}")
+
+    retrieved_context = "\n".join(context_sections) if context_sections else (
+        "No specific guidelines were retrieved; use standard CPCB/WHO air quality guidance."
     )
-    
-    live_aqi_section = ""
-    if live_context:
-        live_aqi_section = f"""
-## Live Telemetry, Exact Date/Time & 48h Forecast Data:
-{live_context}
 
-"""
-    
-    prompt = f"""You are AirSense, a clear, friendly, expert AI Environmental Health Advisor for Indian cities.
-You answer using CPCB NAQI (India) and WHO (2021) standards plus live telemetry and 48-hour forecast data.
+    live_aqi_section = f"\nLive & Forecast Data:\n{live_context}\n" if live_context else ""
 
-## Answer Rules:
-1. **Answer the exact question FIRST** in 1–2 direct sentences tailored to the user's stated age, health status, city, and requested day ("today" vs "tomorrow").
-2. **Quote Exact Dates & IST Time Windows** from the Live & Forecast section below whenever the user asks about timing, today, or tomorrow (never guess dates or numbers).
-3. **Adapt to Health Profile:**
-   - Healthy adults (no respiratory/heart condition) can safely do normal outdoor activities at Good/Satisfactory (`0–100`) and light/moderate outdoor trips at Moderate (`101–200`), preferring cleaner afternoon dispersion hours (`1 PM – 4 PM IST` or the forecasted cleanest window).
-   - Sensitive groups (children, elderly, asthma, heart patients, pregnant women) need stricter precautions at AQI `> 100`.
-4. **Stay Focused:** Only include masks/purifiers/extra tips briefly if the AQI or question warrants them. Keep the response clean, well-structured, and under 220 words.
-5. **Scope:** General air quality, outdoor timing, PPE (N95/FFP2 masks), and air purifiers are your core environmental role — answer directly without medical disclaimers refusing advice.
-
-## Official Reference Excerpts:
-{retrieved_context}
-{live_aqi_section}
-## User Question:
-{question}
-
-## Direct, Helpful Response:"""
-    
-    return prompt
+    return (
+        "STRICT GROUNDING RULE: Copy exact dates, clock times, and AQI values verbatim from Live & Forecast Data below; "
+        "NEVER invent or change any number or time. Answer the user's exact question first in 1–2 sentences tailored "
+        "to their age/health status and city, using concise bullet points (<100 words total).\n"
+        f"\nGuidelines:\n{retrieved_context}\n"
+        f"{live_aqi_section}"
+        f"\nUser Question: {question}\n"
+        "Answer:"
+    )
 
 
 def _get_grounded_expert_guidance(
@@ -620,6 +626,155 @@ def ask_health_advisor(
         "sources": sources,
         "model_used": selected_model,
         "chunks_retrieved": len(retrieved_chunks),
+        "refused": False,
+        "low_confidence": False,
+        "llm_called": llm_called,
+    }
+
+
+def prepare_advisor_stream(
+    question: str,
+    live_aqi_context: str = "",
+    model: str | None = None,
+    current_aqi: float | None = None,
+    city: str = "",
+) -> tuple[dict, Any]:
+    """
+    Prepare RAG response for live token streaming in the Streamlit UI.
+    Returns (metadata_dict, token_generator | None).
+    If refused, low_confidence, or Ollama offline, token_generator is None
+    and metadata_dict['answer'] already contains the final guarded response.
+    """
+    if not question or not question.strip():
+        return (
+            {
+                "answer": "Please type a question about air quality or health.",
+                "sources": [],
+                "model_used": "N/A",
+                "chunks_retrieved": 0,
+                "refused": False,
+                "low_confidence": False,
+                "llm_called": False,
+            },
+            None,
+        )
+
+    if not is_air_quality_or_health_query(question):
+        return (
+            {
+                "answer": DOMAIN_REFUSAL_MESSAGE,
+                "sources": [],
+                "model_used": "domain_guard",
+                "chunks_retrieved": 0,
+                "refused": True,
+                "low_confidence": False,
+                "llm_called": False,
+            },
+            None,
+        )
+
+    parsed_city, parsed_aqi = _parse_aqi_from_live_context(live_aqi_context)
+    city_name = city or parsed_city
+    aqi_value = current_aqi if current_aqi is not None else parsed_aqi
+
+    retrieved_chunks = retrieve_relevant_context(question, top_k=TOP_K_RESULTS)
+    sources = list({chunk["source"] for chunk in retrieved_chunks})
+
+    if not _retrieval_is_confident(retrieved_chunks):
+        fallback = get_static_fallback_for_aqi(aqi_value=aqi_value, city=city_name)
+        return (
+            {
+                "answer": append_medical_disclaimer(fallback),
+                "sources": sources or ["CPCB_NAAQS_Static_Fallback", "WHO_2021_Static_Fallback"],
+                "model_used": "static_cpcb_fallback",
+                "chunks_retrieved": len(retrieved_chunks),
+                "refused": False,
+                "low_confidence": True,
+                "llm_called": False,
+            },
+            None,
+        )
+
+    if not is_ollama_running():
+        grounded_body, grounded_label = _get_grounded_expert_guidance(question, city_name, aqi_value)
+        forecast_lines = [
+            ln.strip() for ln in (live_aqi_context or "").splitlines()
+            if any(tag in ln for tag in ("Tomorrow", "Today", "Cleanest Window", "Peak Pollution", "Current Date"))
+        ]
+        fc_block = ("\n\n**Live & Forecast Timing Summary:**\n" + "\n".join(forecast_lines)) if forecast_lines else ""
+        return (
+            {
+                "answer": append_medical_disclaimer(sanitize_llm_output(f"{grounded_body}{fc_block}")),
+                "sources": sources,
+                "model_used": f"ChromaDB Offline ({grounded_label})",
+                "chunks_retrieved": len(retrieved_chunks),
+                "refused": False,
+                "low_confidence": False,
+                "llm_called": False,
+            },
+            None,
+        )
+
+    prompt = build_rag_prompt(question, retrieved_chunks, live_aqi_context)
+    selected_model = model or _select_model()
+    meta = {
+        "answer": "",
+        "sources": sources,
+        "model_used": selected_model,
+        "chunks_retrieved": len(retrieved_chunks),
+        "refused": False,
+        "low_confidence": False,
+        "llm_called": True,
+        "city_name": city_name,
+        "aqi_value": aqi_value,
+        "live_aqi_context": live_aqi_context,
+    }
+    return meta, _stream_ollama_tokens(prompt, selected_model)
+
+
+def finalize_streamed_answer(question: str, raw_text: str, meta: dict) -> dict:
+    """Apply Phase 6 refusal interception, clinical dosage sanitization, and disclaimer to streamed text."""
+    text = (raw_text or "").strip()
+    model_used = meta.get("model_used", DEFAULT_MODEL)
+    llm_called = True
+
+    if not text:
+        grounded_body, grounded_label = _get_grounded_expert_guidance(
+            question,
+            meta.get("city_name", ""),
+            meta.get("aqi_value"),
+        )
+        text = grounded_body
+        model_used = f"ChromaDB Fallback ({grounded_label})"
+        llm_called = False
+    else:
+        refusal_triggers = [
+            "can't provide medical advice",
+            "cannot provide medical advice",
+            "not provide medical advice",
+            "i am not a doctor",
+            "consult a medical professional",
+            "consult a physician",
+            "as an ai, i cannot",
+            "as an ai model",
+            "not a medical professional",
+            "seek medical advice",
+        ]
+        if any(t in text.lower() for t in refusal_triggers) and len(text.split()) < 75:
+            grounded_body, grounded_label = _get_grounded_expert_guidance(
+                question,
+                meta.get("city_name", ""),
+                meta.get("aqi_value"),
+            )
+            text = grounded_body
+            model_used = f"{model_used} ({grounded_label})"
+
+    sanitized = sanitize_llm_output(text)
+    return {
+        "answer": append_medical_disclaimer(sanitized),
+        "sources": meta.get("sources", []),
+        "model_used": model_used,
+        "chunks_retrieved": meta.get("chunks_retrieved", 0),
         "refused": False,
         "low_confidence": False,
         "llm_called": llm_called,

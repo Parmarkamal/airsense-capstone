@@ -356,7 +356,44 @@ def _fetch_open_meteo_current_weather(lat: float, lon: float) -> tuple[float, in
     return m_temp, m_hum, m_wind, True
 
 
+@st.cache_resource
+def _start_background_ai_warmup() -> bool:
+    """Pre-load ChromaDB embeddings & Ollama LLM in a daemon thread once per server boot."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    import threading
+
+    def _warm():
+        try:
+            from rag.health_advisor import _get_chroma_collection, _select_model, is_ollama_running
+            _get_chroma_collection()
+            if is_ollama_running():
+                import json as _json
+                import urllib.request as _urllib_req
+                model = _select_model()
+                payload = _json.dumps({
+                    "model": model,
+                    "prompt": "hi",
+                    "stream": False,
+                    "keep_alive": "60m",
+                    "options": {"num_predict": 1},
+                }).encode("utf-8")
+                req = _urllib_req.Request(
+                    "http://127.0.0.1:11434/api/generate",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                with _urllib_req.urlopen(req, timeout=30) as resp:
+                    resp.read()
+        except Exception:
+            pass
+
+    threading.Thread(target=_warm, daemon=True, name="airsense-ai-warmup").start()
+    return True
+
+
 def main():
+    _start_background_ai_warmup()
     try:
         engine = get_engine()
     except Exception as exc:

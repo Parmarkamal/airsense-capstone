@@ -78,7 +78,12 @@ def _resolve_question_city(
     return fallback_city.lower(), fallback_city
 
 
-def _format_forecast_context(engine: object | None, city_slug: str, city_display: str) -> str:
+def _format_forecast_context(
+    engine: object | None,
+    city_slug: str,
+    city_display: str,
+    question: str = "",
+) -> str:
     """Summarize today's & tomorrow's 48h LightGBM forecast in exact IST dates & hours."""
     if engine is None:
         return ""
@@ -93,6 +98,7 @@ def _format_forecast_context(engine: object | None, city_slug: str, city_display
         now_ist = datetime.now(IST)
         today_date = now_ist.date()
         tomorrow_date = today_date + timedelta(days=1)
+        day_after = today_date + timedelta(days=2)
 
         df = fc_df.copy()
         ts = pd.to_datetime(df["forecast_time"], utc=True, errors="coerce")
@@ -101,13 +107,14 @@ def _format_forecast_context(engine: object | None, city_slug: str, city_display
         if df.empty:
             return ""
 
+        q_low = (question or "").lower()
+        include_day_after = any(k in q_low for k in ("day after", "48", "2 day", "two day", day_after.strftime("%A").lower()))
+        target_days = [("Today", today_date), ("Tomorrow", tomorrow_date)]
+        if include_day_after:
+            target_days.append(("Day After Tomorrow", day_after))
+
         lines: list[str] = []
-        day_after = today_date + timedelta(days=2)
-        for label, target_date in [
-            ("Today", today_date),
-            ("Tomorrow", tomorrow_date),
-            ("Day After Tomorrow", day_after),
-        ]:
+        for label, target_date in target_days:
             sub = df[df["ist_dt"].dt.date == target_date]
             if sub.empty:
                 continue
@@ -119,20 +126,12 @@ def _format_forecast_context(engine: object | None, city_slug: str, city_display
             best_cat = get_aqi_category(float(best_row["predicted_aqi"]))["label"]
             worst_cat = get_aqi_category(float(worst_row["predicted_aqi"]))["label"]
 
-            sampled = sub[sub["ist_dt"].dt.hour % 3 == 0]
-            if sampled.empty:
-                sampled = sub.iloc[::3]
-            pts = ", ".join(
-                f"{r['ist_dt'].strftime('%I:%M %p')}: AQI {float(r['predicted_aqi']):.0f}"
-                for _, r in sampled.iterrows()
-            )
             lines.append(
                 f"- {label} ({date_str}) Forecast for {city_display}:\n"
                 f"  • Cleanest Window: ~{best_dt.strftime('%I:%M %p IST')} to {(best_dt + timedelta(hours=2)).strftime('%I:%M %p IST')} "
                 f"(Forecast AQI ≈ {float(best_row['predicted_aqi']):.0f} — {best_cat})\n"
-                f"  • Peak Pollution Window (Avoid heavy exertion): ~{worst_dt.strftime('%I:%M %p IST')} "
-                f"(Forecast AQI ≈ {float(worst_row['predicted_aqi']):.0f} — {worst_cat})\n"
-                f"  • Hourly Trajectory (IST): {pts}"
+                f"  • Peak Pollution (Avoid heavy exertion): ~{worst_dt.strftime('%I:%M %p IST')} "
+                f"(Forecast AQI ≈ {float(worst_row['predicted_aqi']):.0f} — {worst_cat})"
             )
         return "\n".join(lines)
     except Exception:
@@ -145,7 +144,7 @@ def _format_live_aqi_context(
     question: str = "",
     selected_city: str = "",
 ) -> str:
-    """Format exact IST date/time, live city readings, and 48h LightGBM forecast windows for RAG."""
+    """Format compact IST date/time, target city telemetry, summary of other cities, and 48h forecast windows."""
     now_ist = datetime.now(IST)
     tomorrow_ist = now_ist + timedelta(days=1)
     header = (
@@ -158,9 +157,13 @@ def _format_live_aqi_context(
     
     from dashboard.components.gauges import get_aqi_category
 
-    lines = [header, "Latest City Readings:"]
+    q_slug, q_display = _resolve_question_city(question, df_latest, selected_city or "Ahmedabad")
+    focus_line = ""
+    other_cities: list[str] = []
+
     for _, row in df_latest.iterrows():
-        city = row.get("city_display_name", row.get("city", "Unknown"))
+        city_slug = str(row.get("city", ""))
+        city = str(row.get("city_display_name", city_slug or "Unknown"))
         cpcb = row.get("cpcb_aqi")
         eff_aqi = cpcb if (pd.notna(cpcb) and cpcb is not None) else row.get("aqi")
         pm25 = row.get("pm25")
@@ -169,20 +172,23 @@ def _format_live_aqi_context(
         
         if pd.notna(eff_aqi) and eff_aqi is not None:
             cat_name = get_aqi_category(eff_aqi)["label"]
-            line = f"- {city}: AQI = {eff_aqi:.0f} (Category: {cat_name}, Dominant: {prom})"
-        else:
-            line = f"- {city}: AQI = N/A"
+            if city_slug == q_slug or city.lower() == q_display.lower():
+                focus_line = f"- {city}: AQI = {eff_aqi:.0f} ({cat_name}, Dominant: {prom})"
+                if pm25 and pd.notna(pm25):
+                    focus_line += f", PM2.5 = {pm25:.1f} µg/m³"
+                if pm10 and pd.notna(pm10):
+                    focus_line += f", PM10 = {pm10:.1f} µg/m³"
+            else:
+                other_cities.append(f"{city}: {eff_aqi:.0f}")
 
-        if pm25 and pd.notna(pm25):
-            line += f", PM2.5 = {pm25:.1f} µg/m³"
-        if pm10 and pd.notna(pm10):
-            line += f", PM10 = {pm10:.1f} µg/m³"
-        lines.append(line)
+    lines = [header]
+    if focus_line:
+        lines.append(focus_line)
+    if other_cities:
+        lines.append("Other Cities Current AQI: " + ", ".join(other_cities))
 
-    q_slug, q_display = _resolve_question_city(question, df_latest, selected_city or "Ahmedabad")
-    fc_text = _format_forecast_context(engine, q_slug, q_display)
+    fc_text = _format_forecast_context(engine, q_slug, q_display, question=question)
     if fc_text:
-        lines.append("")
         lines.append(fc_text)
     
     return "\n".join(lines)
@@ -204,8 +210,10 @@ def render_ai_advisor_view(
     try:
         from rag.health_advisor import (
             ask_health_advisor,
-            is_ollama_running,
+            finalize_streamed_answer,
             is_knowledge_base_ready,
+            is_ollama_running,
+            prepare_advisor_stream,
         )
     except ImportError as e:
         st.error(f"RAG module could not be loaded: {e}")
@@ -291,8 +299,8 @@ def render_ai_advisor_view(
         if not match.empty and pd.notna(match.iloc[0].get("aqi")):
             selected_aqi = float(match.iloc[0]["aqi"])
 
-    # Track which query should be evaluated in this run (One-Click Instant Execution)
-    active_query: str | None = None
+    # Track which query should be evaluated in this run (One-Click Instant Execution or Form Rerun)
+    active_query: str | None = st.session_state.pop("_queued_advisor_query", None)
 
     # Phase 6.4 — Persona quick-pills (One-click instant trigger)
     pill_clicked = render_persona_pills(df_latest=df_latest, city=selected_city)
@@ -338,10 +346,67 @@ def render_ai_advisor_view(
                             for s in sources:
                                 st.markdown(f"- `{s}`")
     else:
-        st.info(
-            "👇 Type any health or AQI question in the box right below and press **Enter** (or click **Ask AI**), "
-            "or click one of the **Persona Pills** / **Quick Questions** above."
+        if not active_query:
+            st.info(
+                "👇 Type any health or AQI question in the box right below and press **Enter** (or click **Ask AI**), "
+                "or click one of the **Persona Pills** / **Quick Questions** above."
+            )
+
+    # ── Live Query Execution (Streams directly inside Conversation before Input Box) ──
+    if active_query:
+        q_slug, q_display = _resolve_question_city(active_query, df_latest, selected_city)
+        target_aqi = selected_aqi
+        if df_latest is not None and not df_latest.empty and "city" in df_latest.columns:
+            c_match = df_latest[df_latest["city"] == q_slug]
+            if not c_match.empty:
+                raw_c_aqi = c_match.iloc[0].get("cpcb_aqi")
+                if pd.isna(raw_c_aqi) or raw_c_aqi is None:
+                    raw_c_aqi = c_match.iloc[0].get("aqi")
+                if pd.notna(raw_c_aqi) and raw_c_aqi is not None:
+                    target_aqi = float(raw_c_aqi)
+
+        live_context = _format_live_aqi_context(
+            df_latest,
+            engine=engine,
+            question=active_query,
+            selected_city=q_display,
         )
+
+        with st.chat_message("user", avatar="🙋"):
+            st.markdown(f"**You:** {active_query}")
+
+        meta, token_gen = prepare_advisor_stream(
+            question=active_query,
+            live_aqi_context=live_context,
+            current_aqi=target_aqi,
+            city=q_display,
+        )
+
+        if token_gen is not None:
+            with st.chat_message("assistant", avatar="🤖"):
+                st.caption(f"🤖 Engine: `{meta['model_used']}` (streaming live...) · 📚 {meta['chunks_retrieved']} reference chunks")
+                try:
+                    raw_streamed = st.write_stream(token_gen)
+                except Exception:
+                    raw_streamed = ""
+            result = finalize_streamed_answer(active_query, raw_streamed, meta)
+        else:
+            result = meta
+
+        st.session_state.chat_history.append({
+            "role": "user",
+            "content": active_query,
+        })
+        st.session_state.chat_history.append({
+            "role": "assistant",
+            "content": result["answer"],
+            "sources": result["sources"],
+            "model": result["model_used"],
+            "chunks": result["chunks_retrieved"],
+            "refused": result.get("refused", False),
+            "low_confidence": result.get("low_confidence", False),
+        })
+        st.rerun()
 
     # ── Inline Chat Input Form (Always Visible Directly Under Conversation) ───
     st.markdown(
@@ -376,65 +441,8 @@ def render_ai_advisor_view(
                 use_container_width=True,
             )
     if ask_submitted and user_chat_input and user_chat_input.strip():
-        active_query = user_chat_input.strip()
         st.session_state["chat_input_nonce"] = nonce + 1
-
-    # ── Execute Query (Instant Handler for Quick Buttons, Pills & Chat Input) ──
-    if active_query:
-        q_slug, q_display = _resolve_question_city(active_query, df_latest, selected_city)
-        target_aqi = selected_aqi
-        if df_latest is not None and not df_latest.empty and "city" in df_latest.columns:
-            c_match = df_latest[df_latest["city"] == q_slug]
-            if not c_match.empty:
-                raw_c_aqi = c_match.iloc[0].get("cpcb_aqi")
-                if pd.isna(raw_c_aqi) or raw_c_aqi is None:
-                    raw_c_aqi = c_match.iloc[0].get("aqi")
-                if pd.notna(raw_c_aqi) and raw_c_aqi is not None:
-                    target_aqi = float(raw_c_aqi)
-
-        live_context = _format_live_aqi_context(
-            df_latest,
-            engine=engine,
-            question=active_query,
-            selected_city=q_display,
-        )
-
-        spinner_msg = (
-            "🧠 Generating tailored advice with local Ollama + live forecast..."
-            if ollama_ok else
-            "🔍 Retrieving WHO/CPCB guidelines & live forecast..."
-        )
-        with st.spinner(spinner_msg):
-            result = ask_health_advisor(
-                question=active_query,
-                live_aqi_context=live_context,
-                current_aqi=target_aqi,
-                city=q_display,
-            )
-
-        if result.get("refused"):
-            st.info("🛡️ Out-of-domain request blocked — no LLM call was made.")
-        elif result.get("low_confidence"):
-            st.warning(
-                "📉 Low RAG confidence — returned verified CPCB/WHO static guidance "
-                "instead of free-form generation."
-            )
-        elif not kb_ok and not result.get("refused"):
-            st.caption("Tip: run `python rag/build_knowledge_base.py` for fuller RAG answers.")
-
-        st.session_state.chat_history.append({
-            "role": "user",
-            "content": active_query,
-        })
-        st.session_state.chat_history.append({
-            "role": "assistant",
-            "content": result["answer"],
-            "sources": result["sources"],
-            "model": result["model_used"],
-            "chunks": result["chunks_retrieved"],
-            "refused": result.get("refused", False),
-            "low_confidence": result.get("low_confidence", False),
-        })
+        st.session_state["_queued_advisor_query"] = user_chat_input.strip()
         st.rerun()
     
     # ── Knowledge Base Info ────────────────────────────────────────────────────
