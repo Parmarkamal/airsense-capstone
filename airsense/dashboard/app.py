@@ -1382,7 +1382,7 @@ def main():
     # VIEW 5: AI HEALTH ADVISOR (RAG + Ollama LLM)
     # ═══════════════════════════════════════════════════════════════════════════
     elif selected_view == "🤖 AI Health Advisor":
-        render_ai_advisor_view(df_latest=df_latest)
+        render_ai_advisor_view(df_latest=df_latest, engine=engine)
 
     # ═══════════════════════════════════════════════════════════════════════════
     # VIEW 6: PIPELINE HEALTH (Phase 10 — Observability)

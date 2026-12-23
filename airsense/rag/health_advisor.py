@@ -125,13 +125,14 @@ _AIR_HEALTH_KEYWORDS = (
     "elderly", "senior", "old age", "pregnant", "heart", "cardiovascular",
     "smog", "haze", "dust", "smoke", "particulate",
     "delhi", "dilli", "ncr", "new delhi",
-    "mumbai", "bombay",
-    "ahmedabad", "ahmedabd", "amdavad", "ahmdabad",
+    "mumbai", "bombay", "mumbi",
+    "ahmedabad", "ahmedabd", "amdavad", "ahmdabad", "ahemdabad",
     "pune", "poona",
-    "bengaluru", "bangalore", "blr",
+    "bengaluru", "bangalore", "blr", "bengalure",
     "gandhinagar", "gnr",
     "safe to", "is it safe", "is it ok", "is it healthy",
-    "best time to", "good time to", "safe time to",
+    "best time to", "beest time", "good time to", "safe time to",
+    "go out", "go outside", "out side", "outside", "tomorrow", "tommowe", "tommorow",
     "cough", "throat", "headache", "allergy", "allergies",
     "fresh air", "clean air", "dirty air",
 )
@@ -307,26 +308,28 @@ def _select_model() -> str:
 
 def _query_ollama(prompt: str, model: str) -> str:
     """
-    Send a prompt to the local Ollama LLM and stream the response.
-    Uses the Ollama REST API directly with optimized CPU inference options.
-    Includes an explicit system prompt to prevent unwarranted RLHF medical refusals
-    on standard environmental PPE and air quality exposure questions.
+    Send a prompt to the local Ollama LLM and return the grounded response.
+    Uses generous CPU context/timeout + keep_alive so llama3.2:3b generates
+    complete ChatGPT-style answers without premature truncation or timeout.
     """
     system_prompt = (
-        "You are AirSense, an Environmental Health & Air Quality Advisor for Indian cities. "
-        "Provide factual, concise guidance grounded in CPCB NAQI and WHO 2021 standards. "
-        "Always use bold bullet points and keep answers under 120 words."
+        "You are AirSense, a smart, helpful Environmental Health & Air Quality Advisor for Indian cities. "
+        "Directly answer the user's exact question first, matching their age/health profile, requested city, "
+        "and exact calendar date and IST time windows from the provided Live & Forecast data. "
+        "Never invent numbers or dates not present in the context. "
+        "Use clear, friendly Markdown with concise bullets under 220 words."
     )
     payload = {
         "model": model,
         "prompt": prompt,
         "system": system_prompt,
         "stream": False,
+        "keep_alive": "30m",
         "options": {
-            "temperature": 0.15,
-            "top_p": 0.85,
-            "num_predict": 120,    # Max tokens for snappy generation (~8-12s on CPU)
-            "num_ctx": 1024,       # Reduced context window for faster prompt processing
+            "temperature": 0.2,
+            "top_p": 0.9,
+            "num_predict": 320,
+            "num_ctx": 2048,
         },
     }
     
@@ -334,7 +337,7 @@ def _query_ollama(prompt: str, model: str) -> str:
         response = requests.post(
             f"{OLLAMA_BASE_URL}/api/generate",
             json=payload,
-            timeout=25,            # Allows cold CPU model load without premature timeout
+            timeout=90,
         )
         if response.status_code == 200:
             return response.json().get("response", "").strip()
@@ -352,19 +355,19 @@ def build_rag_prompt(
     live_context: str = "",
 ) -> str:
     """
-    Construct the full RAG prompt combining:
+    Construct a concise, high-signal RAG prompt combining:
     1. Retrieved official health guideline excerpts (WHO/CPCB)
-    2. Live AQI context from your sensors
-    3. The user's specific question
+    2. Live AQI + 48-hour forecast dates/windows from AirSense
+    3. The user's exact question
     """
-    # Format retrieved documents
     context_sections = []
-    for i, chunk in enumerate(retrieved_chunks, 1):
-        context_sections.append(
-            f"[Source {i}: {chunk['source']}]\n{chunk['text']}"
-        )
+    for i, chunk in enumerate(retrieved_chunks[:2], 1):
+        snippet = chunk["text"].strip()
+        if len(snippet) > 450:
+            snippet = snippet[:450].rsplit(" ", 1)[0] + "..."
+        context_sections.append(f"[Source {i}: {chunk['source']}]\n{snippet}")
     
-    retrieved_context = "\n\n---\n\n".join(context_sections) if context_sections else (
+    retrieved_context = "\n\n".join(context_sections) if context_sections else (
         "No specific guidelines were retrieved for this question. "
         "Please provide a general response based on common air quality health knowledge."
     )
@@ -372,35 +375,30 @@ def build_rag_prompt(
     live_aqi_section = ""
     if live_context:
         live_aqi_section = f"""
-## Current Live AQI Data (from AirSense Platform):
+## Live Telemetry, Exact Date/Time & 48h Forecast Data:
 {live_context}
 
 """
     
-    prompt = f"""You are AirSense, an empathetic, expert conversational AI Environmental Health Advisor for urban air quality in Indian cities.
-You provide evidence-based, actionable guidance grounded strictly in official CPCB NAQI (2014) and WHO (2021) guidelines.
+    prompt = f"""You are AirSense, a clear, friendly, expert AI Environmental Health Advisor for Indian cities.
+You answer using CPCB NAQI (India) and WHO (2021) standards plus live telemetry and 48-hour forecast data.
 
-## SCOPE & PERMISSIBILITY DIRECTIVE:
-You are an environmental air quality specialist. The user is asking for general CPCB/WHO personal protection equipment (PPE) guidelines (such as N95, FFP2, KN95 masks), outdoor activity safety, indoor ventilation, or air purifier advice.
-Answering questions about masks, air purifiers, outdoor exercise timing, or school attendance is your CORE PRIMARY FUNCTION and does NOT constitute restricted clinical medical diagnosis or prescription. 
-NEVER refuse legitimate environmental PPE or activity questions with "I cannot provide medical advice". Directly provide the official CPCB and WHO equipment, timing, and exposure management recommendations.
+## Answer Rules:
+1. **Answer the exact question FIRST** in 1–2 direct sentences tailored to the user's stated age, health status, city, and requested day ("today" vs "tomorrow").
+2. **Quote Exact Dates & IST Time Windows** from the Live & Forecast section below whenever the user asks about timing, today, or tomorrow (never guess dates or numbers).
+3. **Adapt to Health Profile:**
+   - Healthy adults (no respiratory/heart condition) can safely do normal outdoor activities at Good/Satisfactory (`0–100`) and light/moderate outdoor trips at Moderate (`101–200`), preferring cleaner afternoon dispersion hours (`1 PM – 4 PM IST` or the forecasted cleanest window).
+   - Sensitive groups (children, elderly, asthma, heart patients, pregnant women) need stricter precautions at AQI `> 100`.
+4. **Stay Focused:** Only include masks/purifiers/extra tips briefly if the AQI or question warrants them. Keep the response clean, well-structured, and under 220 words.
+5. **Scope:** General air quality, outdoor timing, PPE (N95/FFP2 masks), and air purifiers are your core environmental role — answer directly without medical disclaimers refusing advice.
 
-## Official Guidelines Retrieved (for this specific question):
+## Official Reference Excerpts:
 {retrieved_context}
 {live_aqi_section}
-## Conversational Guidance & Structure Rules:
-- Adopt a helpful, empathetic, natural chatbot tone.
-- Give a clear **Direct Summary** first.
-- Provide **Diurnal Timing Guidance**: Explain when dispersion is best (afternoon 12 PM - 4 PM) vs peak pollution (early morning 6 AM - 8 AM and late evening).
-- Provide **Actionable Precautions**: Mask advice (certified N95/FFP2 for AQI > 200 or vulnerable groups), air purifiers (HEPA filter), hydration, ventilation.
-- Use clean Markdown with bold bullet points for fast readability.
-- Mention which official standard (CPCB NAQI / WHO) supports your guidance.
-- Keep the response clear, structured, and under 250 words.
-
 ## User Question:
 {question}
 
-## Your Response:"""
+## Direct, Helpful Response:"""
     
     return prompt
 
@@ -494,6 +492,16 @@ def _get_grounded_expert_guidance(
             "• **Route Choice:** Prefer wide arterial roads over congested bottleneck alleys where pollutants accumulate.",
             "Grounded CPCB/WHO Commuter Advisory",
         )
+    elif any(k in q_clean for k in ["best time", "beest time", "go out", "outside", "out side", "step out", "tomorrow", "tommowe", "tommorow", "timing", "when"]):
+        city_lbl = city or "your city"
+        aqi_str = f" (current AQI ~{aqi_value:.0f})" if aqi_value is not None else ""
+        return (
+            f"**Direct Timing Guidance for {city_lbl}{aqi_str}:**\n"
+            "• **Best Outdoor Window:** **1:00 PM – 4:00 PM IST** (afternoon sunlight warms the air, breaks stagnant smog layers, and gives the cleanest dispersion of the day).\n"
+            "• **For Healthy Adults (No Asthma/Heart Issues):** Normal outdoor outings, errands, and brisk walks are generally fine during the afternoon window when AQI is under 200 (Moderate); avoid heavy endurance workouts right beside busy main roads if AQI exceeds 150.\n"
+            "• **Hours to Avoid:** **6:00 AM – 9:30 AM IST** (morning rush hour + cold trapped smog) and **6:30 PM – 9:30 PM IST** (evening traffic buildup).",
+            "Grounded CPCB/WHO Timing Advisory",
+        )
     else:
         return (
             get_static_fallback_for_aqi(aqi_value=aqi_value, city=city),
@@ -570,31 +578,17 @@ def ask_health_advisor(
     answer = _query_ollama(prompt, selected_model)
     llm_called = answer not in ("__OLLAMA_OFFLINE__", "__OLLAMA_TIMEOUT__")
 
-    if answer == "__OLLAMA_OFFLINE__":
+    if answer in ("__OLLAMA_OFFLINE__", "__OLLAMA_TIMEOUT__"):
+        raw_status = answer
         grounded_body, grounded_label = _get_grounded_expert_guidance(question, city_name, aqi_value)
-        guideline_bullets = "\n\n".join([
-            f"📌 **Excerpt from {c['source']}:**\n> {c['text'].strip()}"
-            for c in retrieved_chunks[:2]
-        ])
-        answer = (
-            f"{grounded_body}\n\n"
-            f"**Verified Grounded Knowledge (ChromaDB Vector Retrieval):**\n\n"
-            f"{guideline_bullets}"
-        )
-        selected_model = f"ChromaDB Grounded Advisory ({grounded_label})"
-        llm_called = False
-    elif answer == "__OLLAMA_TIMEOUT__":
-        grounded_body, grounded_label = _get_grounded_expert_guidance(question, city_name, aqi_value)
-        guideline_bullets = "\n\n".join([
-            f"📌 **Excerpt from {c['source']}:**\n> {c['text'].strip()}"
-            for c in retrieved_chunks[:2]
-        ])
-        answer = (
-            f"{grounded_body}\n\n"
-            f"**Verified Grounded Knowledge (ChromaDB Vector Retrieval):**\n\n"
-            f"{guideline_bullets}"
-        )
-        selected_model = f"ChromaDB Fast Grounded ({grounded_label})"
+        forecast_lines = [
+            ln.strip() for ln in (live_aqi_context or "").splitlines()
+            if any(tag in ln for tag in ("Tomorrow", "Today", "Cleanest Window", "Peak Pollution", "Current Date"))
+        ]
+        fc_block = ("\n\n**Live & Forecast Timing Summary:**\n" + "\n".join(forecast_lines)) if forecast_lines else ""
+        answer = f"{grounded_body}{fc_block}"
+        mode_tag = "Offline" if raw_status == "__OLLAMA_OFFLINE__" else "Fast Fallback"
+        selected_model = f"ChromaDB {mode_tag} ({grounded_label})"
         llm_called = False
     else:
         # Phase 6.5 — Intercept generic LLM safety refusals on legitimate air quality queries

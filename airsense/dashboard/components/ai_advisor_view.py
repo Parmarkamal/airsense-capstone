@@ -14,8 +14,11 @@ Renders View 5 — the AI Health Advisor chat interface:
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import sys
 from pathlib import Path
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -40,14 +43,117 @@ SUGGESTED_QUESTIONS = [
 ]
 
 
-def _format_live_aqi_context(df_latest: pd.DataFrame) -> str:
-    """Format current AQI readings from all cities as a readable string for the LLM prompt."""
+def _resolve_question_city(
+    question: str,
+    df_latest: pd.DataFrame | None,
+    fallback_city: str,
+) -> tuple[str, str]:
+    """Match a city mentioned in the user's question (even with minor typos), returning (slug, display_name)."""
+    aliases = {
+        "ahmedabad": ("ahmedabad", "Ahmedabad"),
+        "ahmedabd": ("ahmedabad", "Ahmedabad"),
+        "amdavad": ("ahmedabad", "Ahmedabad"),
+        "ahmdabad": ("ahmedabad", "Ahmedabad"),
+        "ahemdabad": ("ahmedabad", "Ahmedabad"),
+        "delhi": ("delhi", "Delhi"),
+        "dilli": ("delhi", "Delhi"),
+        "ncr": ("delhi", "Delhi"),
+        "mumbai": ("mumbai", "Mumbai"),
+        "bombay": ("mumbai", "Mumbai"),
+        "mumbi": ("mumbai", "Mumbai"),
+        "bengaluru": ("bengaluru", "Bengaluru"),
+        "bangalore": ("bengaluru", "Bengaluru"),
+        "pune": ("pune", "Pune"),
+        "gandhinagar": ("gandhinagar", "Gandhinagar"),
+    }
+    q_low = (question or "").lower()
+    for alias, pair in aliases.items():
+        if alias in q_low:
+            return pair
+
+    if df_latest is not None and not df_latest.empty and "city_display_name" in df_latest.columns:
+        match = df_latest[df_latest["city_display_name"] == fallback_city]
+        if not match.empty and "city" in match.columns:
+            return str(match.iloc[0]["city"]), fallback_city
+    return fallback_city.lower(), fallback_city
+
+
+def _format_forecast_context(engine: object | None, city_slug: str, city_display: str) -> str:
+    """Summarize today's & tomorrow's 48h LightGBM forecast in exact IST dates & hours."""
+    if engine is None:
+        return ""
+    try:
+        from dashboard.data_access import get_city_forecast
+        from dashboard.components.gauges import get_aqi_category
+
+        fc_df = get_city_forecast(engine, city_slug)
+        if fc_df is None or fc_df.empty:
+            return ""
+
+        now_ist = datetime.now(IST)
+        today_date = now_ist.date()
+        tomorrow_date = today_date + timedelta(days=1)
+
+        df = fc_df.copy()
+        ts = pd.to_datetime(df["forecast_time"], utc=True, errors="coerce")
+        df["ist_dt"] = ts.dt.tz_convert(IST)
+        df = df.dropna(subset=["ist_dt"]).sort_values("ist_dt")
+        if df.empty:
+            return ""
+
+        lines: list[str] = []
+        for label, target_date in [("Today", today_date), ("Tomorrow", tomorrow_date)]:
+            sub = df[df["ist_dt"].dt.date == target_date]
+            if sub.empty:
+                continue
+            date_str = target_date.strftime("%A, %b %d, %Y")
+            best_row = sub.loc[sub["predicted_aqi"].idxmin()]
+            worst_row = sub.loc[sub["predicted_aqi"].idxmax()]
+            best_dt = best_row["ist_dt"]
+            worst_dt = worst_row["ist_dt"]
+            best_cat = get_aqi_category(float(best_row["predicted_aqi"]))["label"]
+            worst_cat = get_aqi_category(float(worst_row["predicted_aqi"]))["label"]
+
+            sampled = sub[sub["ist_dt"].dt.hour % 3 == 0]
+            if sampled.empty:
+                sampled = sub.iloc[::3]
+            pts = ", ".join(
+                f"{r['ist_dt'].strftime('%I:%M %p')}: AQI {float(r['predicted_aqi']):.0f}"
+                for _, r in sampled.iterrows()
+            )
+            lines.append(
+                f"- {label} ({date_str}) Forecast for {city_display}:\n"
+                f"  • Cleanest Window: ~{best_dt.strftime('%I:%M %p IST')} to {(best_dt + timedelta(hours=2)).strftime('%I:%M %p IST')} "
+                f"(Forecast AQI ≈ {float(best_row['predicted_aqi']):.0f} — {best_cat})\n"
+                f"  • Peak Pollution Window (Avoid heavy exertion): ~{worst_dt.strftime('%I:%M %p IST')} "
+                f"(Forecast AQI ≈ {float(worst_row['predicted_aqi']):.0f} — {worst_cat})\n"
+                f"  • Hourly Trajectory (IST): {pts}"
+            )
+        return "\n".join(lines)
+    except Exception:
+        return ""
+
+
+def _format_live_aqi_context(
+    df_latest: pd.DataFrame,
+    engine: object | None = None,
+    question: str = "",
+    selected_city: str = "",
+) -> str:
+    """Format exact IST date/time, live city readings, and 48h LightGBM forecast windows for RAG."""
+    now_ist = datetime.now(IST)
+    tomorrow_ist = now_ist + timedelta(days=1)
+    header = (
+        f"Current Date & Time: {now_ist.strftime('%A, %b %d, %Y at %I:%M %p IST')}\n"
+        f"Tomorrow's Date: {tomorrow_ist.strftime('%A, %b %d, %Y')}"
+    )
+
     if df_latest is None or df_latest.empty:
-        return "No live data available."
+        return f"{header}\nNo live data available."
     
     from dashboard.components.gauges import get_aqi_category
 
-    lines = []
+    lines = [header, "Latest City Readings:"]
     for _, row in df_latest.iterrows():
         city = row.get("city_display_name", row.get("city", "Unknown"))
         cpcb = row.get("cpcb_aqi")
@@ -67,11 +173,20 @@ def _format_live_aqi_context(df_latest: pd.DataFrame) -> str:
         if pm10 and pd.notna(pm10):
             line += f", PM10 = {pm10:.1f} µg/m³"
         lines.append(line)
+
+    q_slug, q_display = _resolve_question_city(question, df_latest, selected_city or "Ahmedabad")
+    fc_text = _format_forecast_context(engine, q_slug, q_display)
+    if fc_text:
+        lines.append("")
+        lines.append(fc_text)
     
     return "\n".join(lines)
 
 
-def render_ai_advisor_view(df_latest: pd.DataFrame | None = None) -> None:
+def render_ai_advisor_view(
+    df_latest: pd.DataFrame | None = None,
+    engine: object | None = None,
+) -> None:
     """
     Render the AI Health Advisor tab in the Streamlit dashboard.
     
@@ -259,19 +374,35 @@ def render_ai_advisor_view(df_latest: pd.DataFrame | None = None) -> None:
 
     # ── Execute Query (Instant Handler for Quick Buttons, Pills & Chat Input) ──
     if active_query:
-        live_context = _format_live_aqi_context(df_latest)
+        q_slug, q_display = _resolve_question_city(active_query, df_latest, selected_city)
+        target_aqi = selected_aqi
+        if df_latest is not None and not df_latest.empty and "city" in df_latest.columns:
+            c_match = df_latest[df_latest["city"] == q_slug]
+            if not c_match.empty:
+                raw_c_aqi = c_match.iloc[0].get("cpcb_aqi")
+                if pd.isna(raw_c_aqi) or raw_c_aqi is None:
+                    raw_c_aqi = c_match.iloc[0].get("aqi")
+                if pd.notna(raw_c_aqi) and raw_c_aqi is not None:
+                    target_aqi = float(raw_c_aqi)
+
+        live_context = _format_live_aqi_context(
+            df_latest,
+            engine=engine,
+            question=active_query,
+            selected_city=q_display,
+        )
 
         spinner_msg = (
-            "🧠 Applying safety guardrails + generating grounded health advice..."
+            "🧠 Generating tailored advice with local Ollama + live forecast..."
             if ollama_ok else
-            "🔍 Retrieving WHO/CPCB guidelines (guarded mode)..."
+            "🔍 Retrieving WHO/CPCB guidelines & live forecast..."
         )
         with st.spinner(spinner_msg):
             result = ask_health_advisor(
                 question=active_query,
                 live_aqi_context=live_context,
-                current_aqi=selected_aqi,
-                city=selected_city,
+                current_aqi=target_aqi,
+                city=q_display,
             )
 
         if result.get("refused"):
