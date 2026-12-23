@@ -922,12 +922,20 @@ def main():
     # VIEW 3: BUSINESS INTELLIGENCE & ANALYTICS
     # ═══════════════════════════════════════════════════════════════════════════
     elif selected_view == "📈 Business Intelligence & Analytics":
-        st.subheader("📈 Business Intelligence & Executive Analytics")
+        st.markdown("<h4 style='margin-top:0; margin-bottom:2px;'>📊 Business Intelligence & Analytics — What Is Actually Causing Today's Pollution?</h4>", unsafe_allow_html=True)
         st.markdown(
-            "Unified BI command center: executive scorecard, Week-over-Week trends, "
-            "city pollution ranking matrix, and diagnostic analytics aligned with "
-            "CPCB NAAQS and WHO 2021 air quality guidelines."
+            "<p style='color:#94A3B8; font-size:13px; margin-top:0; margin-bottom:10px;'>"
+            "Seeing high AQI is not enough to fix it. This page diagnoses which city is worst, whether the culprit is vehicle smoke or road dust, and flags sudden spikes automatically."
+            "</p>",
+            unsafe_allow_html=True,
         )
+        with st.expander("💡 Why This Page Matters & How Every Chart Works (Quick Guide)", expanded=False):
+            st.markdown("""
+- **Smoke vs. Road Dust Ratio (`PM2.5 ÷ PM10`):** Fine `PM2.5` comes mainly from vehicle exhaust, factories, and burning; coarser `PM10` includes road and construction dust. Above **0.6** points to combustion smoke; below **0.4** points to road/construction dust.
+- **Morning-to-Night Cycle (Diurnal Pattern):** Shows the 24-hour daily rhythm so citizens can spot cleaner daytime hours versus rush-hour pollution peaks.
+- **Automatic Z-Score Spike Detector (`>+1.5σ`):** Compares each live city reading against its normal average. Triggering early at `+1.5σ` (instead of waiting for extreme `+3σ` disasters) warns planners the moment air jumps sharply.
+- **Why Two Apps Show Different Numbers (Bottom Lab):** India's CPCB and the US EPA use different legal safety thresholds—the lab below compares both scales live on the exact same air.
+            """)
 
         # Fetch extended history for all cities for WoW / matrix computations
         all_history = pd.DataFrame()
@@ -1095,6 +1103,34 @@ def main():
             3. **Sensor Station vs Grid Model**: Physical CAAQMS stations measure localized air at a single GPS coordinate. Global models (such as Open-Meteo's ECMWF CAMS IFS-AER) simulate regional atmospheric transport across a ~45 km grid cell.
             4. **Platform Discrepancies**: Google supports 70+ localized AQI systems; Apple utilizes BreezoMeter atmospheric algorithms; IQAir defaults to US EPA AQI. AirSense transparently presents both the official Indian regulatory CPCB NAQI and the 1-hour indicative index.
             """)
+
+        st.markdown("<h5 style='margin-top:16px; margin-bottom:8px;'>⚡ How This Analytics Page Goes Beyond Regular AQI Apps</h5>", unsafe_allow_html=True)
+        bi_cmp_cols = st.columns(3)
+        bi_cmp_cards = [
+            (
+                "1. Root-Cause Diagnosis (Smoke vs. Dust)",
+                "Consumer apps and SAMEER only show raw pollutant numbers—AirSense computes the <code>PM2.5/PM10</code> ratio to separate traffic smoke from construction dust.",
+                "#38BDF8",
+            ),
+            (
+                "2. Automated Early-Warning Spikes",
+                "Instead of manually watching charts, our live Z-Score detector automatically flags any city jumping <code>+1.5σ</code> above its normal range.",
+                "#10B981",
+            ),
+            (
+                "3. Live Multi-Standard Transparency",
+                "Proves side-by-side why India's official CPCB scale and US/global weather apps produce two different scores for identical air.",
+                "#F59E0B",
+            ),
+        ]
+        for col, (b_title, b_body, b_accent) in zip(bi_cmp_cols, bi_cmp_cards):
+            with col:
+                st.markdown(f"""
+                <div style="background:#141F35; border:1px solid #253554; border-top:3px solid {b_accent}; border-radius:10px; padding:12px 14px; min-height:118px;">
+                    <div style="font-size:13px; font-weight:700; color:#F8FAFC; margin-bottom:6px;">{b_title}</div>
+                    <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">{b_body}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
     # ═══════════════════════════════════════════════════════════════════════════
     # VIEW 4: 48-HOUR AQI FORECAST
