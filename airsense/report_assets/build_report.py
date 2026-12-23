@@ -455,6 +455,7 @@ def add_styled_table(
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing = 1.08
+        p.paragraph_format.keep_with_next = True
         add_rich_runs(p, htext, font_size, bold=True, color=NAVY)
 
     for i, row_vals in enumerate(rows):
@@ -652,123 +653,131 @@ def build_document() -> None:
     clear_header_footer(sec1)
     set_page_number_footer(sec1)
 
-    # ── Page i: CERTIFICATE ───────────────────────────────────────────────────
-    cert_logos = doc.add_table(rows=1, cols=2)
-    cert_logos.alignment = WD_TABLE_ALIGNMENT.CENTER
-    cert_logos.autofit = False
-    remove_table_borders(cert_logos)
-    c_left, c_right = cert_logos.rows[0].cells[0], cert_logos.rows[0].cells[1]
-    c_left.width, c_right.width = Inches(2.9), Inches(2.9)
-    c_left.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-    c_right.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-    pl = c_left.paragraphs[0]
-    pl.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    if (LOGO_DIR / "page2_img2_406x158.png").exists():
-        pl.add_run().add_picture(str(LOGO_DIR / "page2_img2_406x158.png"), width=Inches(1.45))
-    pr = c_right.paragraphs[0]
-    pr.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    if (LOGO_DIR / "page2_img1_431x535.png").exists():
-        pr.add_run().add_picture(str(LOGO_DIR / "page2_img1_431x535.png"), width=Inches(0.95))
+    # ── Pages i–iii: CERTIFICATE (1 individual page per student) ─────────────────
+    student_records = [
+        ("Parmar Kamal", "202527600007"),
+        ("Pandya Krushna", "202527600006"),
+        ("Jadeja Meetrajsinh", "202527600001"),
+    ]
+    for s_idx, (sname, senr_num) in enumerate(student_records):
+        if s_idx > 0:
+            doc.add_page_break()
 
-    p_caddr = doc.add_paragraph()
-    p_caddr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_caddr.paragraph_format.space_before = Pt(8)
-    p_caddr.paragraph_format.space_after = Pt(12)
-    set_run_font(
-        p_caddr.add_run(
-            "Centre for Professional Courses\n"
-            "Gujarat University, Navrangpura, Ahmedabad, Gujarat, 380009"
-        ),
-        12,
-        bold=True,
-        color=NAVY,
-    )
+        cert_logos = doc.add_table(rows=1, cols=2)
+        cert_logos.alignment = WD_TABLE_ALIGNMENT.CENTER
+        cert_logos.autofit = False
+        remove_table_borders(cert_logos)
+        c_left, c_right = cert_logos.rows[0].cells[0], cert_logos.rows[0].cells[1]
+        c_left.width, c_right.width = Inches(2.9), Inches(2.9)
+        c_left.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        c_right.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        pl = c_left.paragraphs[0]
+        pl.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        if (LOGO_DIR / "page2_img2_406x158.png").exists():
+            pl.add_run().add_picture(str(LOGO_DIR / "page2_img2_406x158.png"), width=Inches(1.45))
+        pr = c_right.paragraphs[0]
+        pr.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        if (LOGO_DIR / "page2_img1_431x535.png").exists():
+            pr.add_run().add_picture(str(LOGO_DIR / "page2_img1_431x535.png"), width=Inches(0.95))
 
-    add_front_heading(doc, "CERTIFICATE", page_break=False)
+        p_caddr = doc.add_paragraph()
+        p_caddr.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_caddr.paragraph_format.space_before = Pt(8)
+        p_caddr.paragraph_format.space_after = Pt(12)
+        set_run_font(
+            p_caddr.add_run(
+                "Centre for Professional Courses\n"
+                "Gujarat University, Navrangpura, Ahmedabad, Gujarat, 380009"
+            ),
+            12,
+            bold=True,
+            color=NAVY,
+        )
 
-    add_body(
-        doc,
-        "This is to certify that the capstone research work embodied in this project report "
-        "entitled “AirSense: Real-Time Urban Air Quality Forecasting and Grounded GenAI Health "
-        "Advisory System” was carried out by Parmar Kamal (Enrolment No: 202527600007), "
-        "Pandya Krushna (Enrolment No: 202527600006), and Jadeja Meetrajsinh (Enrolment No: "
-        "202527600001) at the Centre for Professional Courses (CPC) for partial fulfilment of "
-        "the M.Sc. IT Business Intelligence & Analytics (2 Years) degree to be awarded by "
-        "Gujarat University. This research work has been carried out under my supervision and "
-        "is to the satisfaction of the department.",
-        space_after=14,
-    )
+        add_front_heading(doc, "CERTIFICATE", page_break=False)
 
-    p_cdp = doc.add_paragraph()
-    p_cdp.paragraph_format.space_after = Pt(24)
-    p_cdp.paragraph_format.line_spacing = 1.35
-    set_run_font(p_cdp.add_run("Date: ____________________\nPlace: Ahmedabad, Gujarat"), 11.5, bold=True, color=DARK)
+        add_body(
+            doc,
+            "This is to certify that the capstone research work embodied in this project report "
+            "entitled “AirSense: Real-Time Urban Air Quality Forecasting and Grounded GenAI Health "
+            f"Advisory System” was carried out by {sname} (Enrolment No: {senr_num}) at the "
+            "Centre for Professional Courses (CPC) for partial fulfilment of the M.Sc. IT "
+            "Business Intelligence & Analytics (2 Years) degree to be awarded by Gujarat "
+            "University. This research work has been carried out under my supervision and is to "
+            "the satisfaction of the department.",
+            space_after=14,
+        )
 
-    sig_tbl = doc.add_table(rows=1, cols=2)
-    sig_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    sig_tbl.autofit = False
-    remove_table_borders(sig_tbl)
-    for idx, txt in enumerate([
-        "Ms. Swati Solanki\n(Guide)\nCPC, Gujarat University",
-        "Ms. Amandeep Kaur\n(Program In-Charge)\nCPC, Gujarat University",
-    ]):
-        c = sig_tbl.rows[0].cells[idx]
-        c.width = Inches(2.9)
-        p = c.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.LEFT if idx == 0 else WD_ALIGN_PARAGRAPH.RIGHT
-        p.paragraph_format.line_spacing = 1.25
-        set_run_font(p.add_run(txt), 11.5, bold=True, color=DARK)
+        p_cdp = doc.add_paragraph()
+        p_cdp.paragraph_format.space_after = Pt(24)
+        p_cdp.paragraph_format.line_spacing = 1.35
+        set_run_font(p_cdp.add_run("Date: ____________________\nPlace: Ahmedabad, Gujarat"), 11.5, bold=True, color=DARK)
 
-    p_dir = doc.add_paragraph()
-    p_dir.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_dir.paragraph_format.space_before = Pt(34)
-    p_dir.paragraph_format.space_after = Pt(0)
-    p_dir.paragraph_format.line_spacing = 1.25
-    set_run_font(
-        p_dir.add_run("Dr. B. S. Agrawal\n(Director (I/C))\nCPC, Gujarat University\nSeal of the Institute"),
-        11.5,
-        bold=True,
-        color=DARK,
-    )
+        sig_tbl = doc.add_table(rows=1, cols=2)
+        sig_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        sig_tbl.autofit = False
+        remove_table_borders(sig_tbl)
+        for idx, txt in enumerate([
+            "Ms. Swati Solanki\n(Guide)\nCPC, Gujarat University",
+            "Ms. Amandeep Kaur\n(Program In-Charge)\nCPC, Gujarat University",
+        ]):
+            c = sig_tbl.rows[0].cells[idx]
+            c.width = Inches(2.9)
+            p = c.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if idx == 0 else WD_ALIGN_PARAGRAPH.RIGHT
+            p.paragraph_format.line_spacing = 1.25
+            set_run_font(p.add_run(txt), 11.5, bold=True, color=DARK)
 
-    # ── Page ii: DECLARATION OF ORIGINALITY ───────────────────────────────────
-    add_front_heading(doc, "DECLARATION OF ORIGINALITY", page_break=True)
+        p_dir = doc.add_paragraph()
+        p_dir.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_dir.paragraph_format.space_before = Pt(34)
+        p_dir.paragraph_format.space_after = Pt(0)
+        p_dir.paragraph_format.line_spacing = 1.25
+        set_run_font(
+            p_dir.add_run("Dr. B. S. Agrawal\n(Director (I/C))\nCPC, Gujarat University\nSeal of the Institute"),
+            11.5,
+            bold=True,
+            color=DARK,
+        )
 
-    add_body(
-        doc,
-        "We hereby certify that we are the sole authors of this Project report entitled "
-        "“AirSense: Real-Time Urban Air Quality Forecasting and Grounded GenAI Health Advisory "
-        "System” and that neither any part of this Project report nor the whole of the Project "
-        "report has been submitted for a degree or diploma to any other University or Institution.",
-        space_after=10,
-    )
-    add_body(
-        doc,
-        "We certify that, to the best of our knowledge, our Project report does not infringe upon "
-        "anyone’s copyright nor violate any proprietary rights and that any ideas, techniques, "
-        "quotations, or any other material from the work of other people included in our Project "
-        "report, published or otherwise, are fully acknowledged in accordance with standard "
-        "referencing practices.",
-        space_after=10,
-    )
-    add_body(
-        doc,
-        "We declare that this is a true copy of our Project report, including any final revisions, "
-        "as approved by our Project report review committee.",
-        space_after=18,
-    )
+    # ── Pages iv–vi: DECLARATION OF ORIGINALITY (1 individual page per student) ─
+    for sname, senr_num in student_records:
+        add_front_heading(doc, "DECLARATION OF ORIGINALITY", page_break=True)
 
-    p_ddp = doc.add_paragraph()
-    p_ddp.paragraph_format.space_after = Pt(28)
-    p_ddp.paragraph_format.line_spacing = 1.35
-    set_run_font(p_ddp.add_run("Date: ____________________\nPlace: Ahmedabad, Gujarat"), 11.5, bold=True, color=DARK)
+        add_body(
+            doc,
+            "I hereby certify that I am the sole author of this Project report entitled "
+            "“AirSense: Real-Time Urban Air Quality Forecasting and Grounded GenAI Health Advisory "
+            "System” and that neither any part of this Project report nor the whole of the Project "
+            "report has been submitted for a degree or diploma to any other University or Institution.",
+            space_after=10,
+        )
+        add_body(
+            doc,
+            "I certify that, to the best of my knowledge, my Project report does not infringe upon "
+            "anyone’s copyright nor violate any proprietary rights and that any ideas, techniques, "
+            "quotations, or any other material from the work of other people included in my Project "
+            "report, published or otherwise, are fully acknowledged in accordance with standard "
+            "referencing practices.",
+            space_after=10,
+        )
+        add_body(
+            doc,
+            "I declare that this is a true copy of my Project report, including any final revisions, "
+            "as approved by my Project report review committee.",
+            space_after=18,
+        )
 
-    decl_tbl = doc.add_table(rows=3, cols=2)
-    decl_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    decl_tbl.autofit = False
-    remove_table_borders(decl_tbl)
-    for i, (sname, senr) in enumerate(students):
-        c0, c1 = decl_tbl.rows[i].cells[0], decl_tbl.rows[i].cells[1]
+        p_ddp = doc.add_paragraph()
+        p_ddp.paragraph_format.space_after = Pt(28)
+        p_ddp.paragraph_format.line_spacing = 1.35
+        set_run_font(p_ddp.add_run("Date: ____________________\nPlace: Ahmedabad, Gujarat"), 11.5, bold=True, color=DARK)
+
+        decl_tbl = doc.add_table(rows=1, cols=2)
+        decl_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        decl_tbl.autofit = False
+        remove_table_borders(decl_tbl)
+        c0, c1 = decl_tbl.rows[0].cells[0], decl_tbl.rows[0].cells[1]
         c0.width, c1.width = Inches(2.9), Inches(2.9)
         set_cell_margins(c0, top=140, bottom=100, left=40, right=40)
         set_cell_margins(c1, top=140, bottom=100, left=40, right=40)
@@ -776,9 +785,9 @@ def build_document() -> None:
         set_run_font(p0.add_run(f"Signature: ____________________\n{sname}"), 11.5, bold=True, color=DARK)
         p1 = c1.paragraphs[0]
         p1.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        set_run_font(p1.add_run(f"\n({senr})"), 11.5, color=DARK)
+        set_run_font(p1.add_run(f"\n(Enrolment No: {senr_num})"), 11.5, color=DARK)
 
-    # ── Page iii: PROJECT REPORT APPROVAL ─────────────────────────────────────
+    # ── Page vii: PROJECT REPORT APPROVAL ─────────────────────────────────────
     add_front_heading(doc, "PROJECT REPORT APPROVAL", page_break=True)
 
     add_body(
@@ -812,52 +821,49 @@ def build_document() -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         set_run_font(p.add_run("____________________\n(                        )"), 11, color=DARK)
 
-    # ── Page iv: ACKNOWLEDGEMENT ──────────────────────────────────────────────
-    add_front_heading(doc, "ACKNOWLEDGEMENT", page_break=True)
+    # ── Pages viii–x: ACKNOWLEDGEMENT (1 individual page per student) ─────────
+    for sname, senr_num in student_records:
+        add_front_heading(doc, "ACKNOWLEDGEMENT", page_break=True)
 
-    add_body(
-        doc,
-        "We are sincerely thankful to our guide, Prof. Swati Solanki, for her constant support, "
-        "encouragement, and practical guidance throughout this capstone project. Her close "
-        "supervision and helpful feedback helped turn our initial concept into a clear, "
-        "working end-to-end system.",
-    )
-    add_body(
-        doc,
-        "We gratefully acknowledge Prof. Amandeep Kaur, Program In-Charge, for her continuous "
-        "cooperation and support during the semester.",
-    )
-    add_body(
-        doc,
-        "We are deeply thankful to the faculty members at the Centre for Professional Courses "
-        "(CPC), Gujarat University, whose teaching in streaming data, machine learning, and "
-        "business intelligence shaped the foundation of this work.",
-    )
-    add_body(
-        doc,
-        "We also thank Dr. B. S. Agrawal, Director (I/C), CPC-GU, for providing the academic "
-        "facilities and support needed to complete this project.",
-    )
-    add_body(
-        doc,
-        "Finally, we thank our parents, families, and friends for their patience and moral "
-        "support at every stage of this work.",
-        space_after=22,
-    )
+        add_body(
+            doc,
+            "I am sincerely thankful to my guide, Prof. Swati Solanki, for her constant support, "
+            "encouragement, and practical guidance throughout this capstone project. Her close "
+            "supervision and helpful feedback helped turn my initial concept into a clear, "
+            "working end-to-end system.",
+        )
+        add_body(
+            doc,
+            "I gratefully acknowledge Prof. Amandeep Kaur, Program In-Charge, for her continuous "
+            "cooperation and support during the semester.",
+        )
+        add_body(
+            doc,
+            "I am deeply thankful to the faculty members at the Centre for Professional Courses "
+            "(CPC), Gujarat University, whose teaching in streaming data, machine learning, and "
+            "business intelligence shaped the foundation of this work.",
+        )
+        add_body(
+            doc,
+            "I also thank Dr. B. S. Agrawal, Director (I/C), CPC-GU, for providing the academic "
+            "facilities and support needed to complete this project.",
+        )
+        add_body(
+            doc,
+            "Finally, I thank my parents, family, and friends for their patience and moral "
+            "support at every stage of this work.",
+            space_after=22,
+        )
 
-    p_ack_sig = doc.add_paragraph()
-    p_ack_sig.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p_ack_sig.paragraph_format.line_spacing = 1.3
-    set_run_font(
-        p_ack_sig.add_run(
-            "Parmar Kamal (202527600007)\n"
-            "Pandya Krushna (202527600006)\n"
-            "Jadeja Meetrajsinh (202527600001)"
-        ),
-        11.5,
-        bold=True,
-        color=NAVY,
-    )
+        p_ack_sig = doc.add_paragraph()
+        p_ack_sig.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        p_ack_sig.paragraph_format.line_spacing = 1.3
+        set_run_font(
+            p_ack_sig.add_run(f"{sname} ({senr_num})"),
+            11.5,
+            bold=True,
+            color=NAVY,
+        )
 
     # ── Page v: TABLE OF CONTENTS ─────────────────────────────────────────────
     add_front_heading(doc, "TABLE OF CONTENTS", page_break=True)
@@ -1492,7 +1498,7 @@ def build_document() -> None:
     add_bullet(doc, "Antigravity IDE & VS Code: ", "Type checking, PowerShell terminal, and Git synchronization.")
     add_bullet(doc, "Pytest Suite: ", "Runs 123 automated checks across nine test files in ~20 seconds.")
     add_bullet(doc, "Docker Desktop: ", "Runs the memory-capped airsense_timescaledb container (512 MB) on port 5433.")
-    add_bullet(doc, "One-Click Automation: ", "START_AIRSENSE.bat / STOP_AIRSENSE.bat manage Kafka (512 MB JVM), Consumer, Daemon, Ollama, Mobile QR, and Streamlit; LAUNCH_EXPERIENCE_LAB.bat opens Experience Lab.")
+    add_bullet(doc, "One-Click Automation: ", "The scripts START_AIRSENSE.bat and STOP_AIRSENSE.bat manage Kafka (512 MB JVM), Consumer, Daemon, Ollama, Mobile QR, and Streamlit, while LAUNCH_EXPERIENCE_LAB.bat opens Experience Lab.")
 
     # ══════════════════════════════════════════════════════════════════════════
     # CHAPTER 6: DATASET AND VISUALIZATION
@@ -1647,7 +1653,7 @@ def build_document() -> None:
         doc,
         "Table 6.4",
         "City-wise AQI summary and particulate composition in the training dataset.",
-        ["City", "Mean AQI", "Median", "Min", "Max", "PM_{2.5}/PM_{10}", "Hours > 100 AQI"],
+        ["City", "Mean AQI", "Median", "Min", "Max", "PM_{2.5} / PM_{10}", "Hours > 100 AQI"],
         [
             ["Delhi", "172.2", "172.0", "102.3", "236.7", "0.674", "100.0%"],
             ["Mumbai", "134.6", "134.6", "86.0", "172.5", "0.633", "98.9%"],
@@ -1855,9 +1861,9 @@ def build_document() -> None:
     add_h3(doc, "7.4.1 Production Model and Forecaster")
     add_body(
         doc,
-        "Once promoted, ml/production/lgbm_aqi.pkl and ml/production/metrics.json are loaded "
-        "automatically by predict_forecast.py and the Streamlit forecast tab to display live "
-        "48-hour projections.",
+        "Once promoted, the production model file (ml/production/lgbm_aqi.pkl) and evaluation "
+        "summary (ml/production/metrics.json) are loaded automatically by predict_forecast.py "
+        "and the Streamlit forecast tab to display live 48-hour projections.",
     )
 
     add_h3(doc, "7.4.2 Grounded RAG Health Advisor with ChromaDB and Ollama")

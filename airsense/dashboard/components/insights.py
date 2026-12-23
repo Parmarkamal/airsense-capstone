@@ -325,9 +325,18 @@ def render_wow_trend_chart(history_df: pd.DataFrame, city_name: str) -> go.Figur
     df["time"] = pd.to_datetime(df["time"], utc=True)
     df = df.dropna(subset=["aqi"]).sort_values("time")
 
-    # Compute daily averages
-    df["date"] = df["time"].dt.date
-    daily_avg = df.groupby("date")["aqi"].mean().reset_index()
+    # Compute daily averages in IST so each calendar day aligns with Indian midnight-to-midnight
+    df["date"] = df["time"].dt.tz_convert("Asia/Kolkata").dt.date
+    daily_stats = df.groupby("date")["aqi"].agg(["mean", "count"]).reset_index()
+    daily_stats = daily_stats.rename(columns={"mean": "aqi", "count": "hours"})
+
+    # Exclude partial boundary days (<12h) when a multi-day window exists so the edge doesn't dip artificially
+    if len(daily_stats) > 7:
+        full_days = daily_stats[daily_stats["hours"] >= 12]
+        if len(full_days) >= 7:
+            daily_stats = full_days.reset_index(drop=True)
+
+    daily_avg = daily_stats.copy()
     daily_avg["date"] = pd.to_datetime(daily_avg["date"])
     daily_avg["rolling_7d"] = daily_avg["aqi"].rolling(7, min_periods=1).mean()
 
@@ -336,6 +345,17 @@ def render_wow_trend_chart(history_df: pd.DataFrame, city_name: str) -> go.Figur
 
     fig = go.Figure()
 
+    # Daily average bars (context for each specific date)
+    fig.add_trace(
+        go.Bar(
+            x=daily_avg["date"],
+            y=daily_avg["aqi"],
+            name="Daily Avg AQI",
+            marker_color="rgba(56, 189, 248, 0.25)",
+            hovertemplate="%{x|%b %d}<br>Daily Avg: <b>%{y:.1f}</b><extra></extra>",
+        )
+    )
+
     # 7-day rolling average
     fig.add_trace(
         go.Scatter(
@@ -343,8 +363,8 @@ def render_wow_trend_chart(history_df: pd.DataFrame, city_name: str) -> go.Figur
             y=daily_avg["rolling_7d"],
             mode="lines+markers",
             name="7-Day Rolling Avg AQI",
-            line=dict(color="#2563EB", width=3),
-            marker=dict(size=5, color="#1D4ED8"),
+            line=dict(color="#38BDF8", width=3),
+            marker=dict(size=6, color="#0284C7"),
             hovertemplate="%{x|%b %d}<br>7-Day Avg: <b>%{y:.1f}</b><extra></extra>",
         )
     )

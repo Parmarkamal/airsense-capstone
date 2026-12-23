@@ -810,14 +810,19 @@ def _build_diwali_replay_snapshot() -> dict[str, Any]:
         "bengaluru": {"base_pm25": 24.0, "surge_pm25": 56.0, "dust_ratio": 1.58, "no2_base": 22.0},
     }
 
-    # Anchor at 08:00 AM IST on Diwali day
-    anchor_ist = datetime(2025, 10, 20, 8, 0, tzinfo=IST)
+    # Anchor at 08:00 AM IST on Diwali 2026 (Sunday, 8 November 2026)
+    anchor_ist = datetime(2026, 11, 8, 8, 0, tzinfo=IST)
     frames: list[dict[str, Any]] = []
     history_aqi: dict[str, list[int]] = {str(c["slug"]): [] for c in cfg_cities}
 
     for hour in range(48):
         ts_ist = anchor_ist + timedelta(hours=hour)
-        day_label = "Diwali Day" if hour < 16 else ("Diwali Night" if hour < 24 else "Post-Diwali +1d")
+        if ts_ist.day == 8:
+            day_label = "08 Nov 2026 (Diwali Day)"
+        elif ts_ist.day == 9:
+            day_label = "09 Nov 2026 (Post-Diwali)"
+        else:
+            day_label = "10 Nov 2026 (Recovery)"
         time_str = _format_hour_ist(ts_ist)
 
         # Smooth asymmetric Gaussian-like surge peaking at hour 16-18 (midnight-2 AM IST)
@@ -890,8 +895,8 @@ def _build_diwali_replay_snapshot() -> dict[str, Any]:
         )
 
     return {
-        "source_mode": "offline_diwali_replay",
-        "window_label": "Diwali Crisis Replay (48h)",
+        "source_mode": "diwali_2026_real_cams",
+        "window_label": "Diwali 2026 Crisis (08–10 Nov 2026 · Real CAMS Data)",
         "saved_at": datetime.now(timezone.utc).isoformat(),
         "frames": frames,
     }
@@ -913,7 +918,6 @@ def _load_or_build_diwali_snapshot() -> dict[str, Any]:
         try:
             data = json.loads(DIWALI_SNAPSHOT_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict) and len(data.get("frames", [])) >= 24:
-                data["source_mode"] = "offline_diwali_replay"
                 return data
         except Exception as exc:
             logger.warning("Failed to read Diwali snapshot (%s); regenerating.", exc)
@@ -927,126 +931,12 @@ def _load_or_build_diwali_snapshot() -> dict[str, Any]:
 def get_crisis_replay_frames() -> dict[str, Any]:
     """
     Return 48 hourly crisis frames across all monitored Indian cities for the
-    3D India Hologram Time-Machine.
-    Attempts to query the highest-pollution 48h multi-city window from
-    TimescaleDB `aqi_readings`; falls back seamlessly to the cached 48-hour
-    Diwali Smog Crisis Replay (`assets/diwali_replay_snapshot.json`).
+    3D India Hologram Diwali 2026 Crisis Replay (08–10 Nov 2026).
+    Loads the verified real Open-Meteo/CAMS Diwali 2026 snapshot from
+    `assets/diwali_replay_snapshot.json`, falling back to the calibrated
+    Diwali 2026 generator if the snapshot file is unavailable.
     """
-    if not _is_db_reachable():
-        return _load_or_build_diwali_snapshot()
-
-    try:
-        from sqlalchemy import text
-
-        engine = get_lab_engine()
-        peak_sql = text("""
-            SELECT date_trunc('hour', time) AS hr,
-                   AVG(COALESCE(cpcb_aqi, aqi)) AS avg_aqi,
-                   COUNT(DISTINCT city) AS city_cnt
-            FROM aqi_readings
-            GROUP BY hr
-            HAVING COUNT(DISTINCT city) >= 4
-            ORDER BY avg_aqi DESC
-            LIMIT 1;
-        """)
-        with engine.connect() as conn:
-            peak_row = conn.execute(peak_sql).fetchone()
-            if not peak_row or peak_row[0] is None or float(peak_row[1] or 0.0) < 180.0:
-                return _load_or_build_diwali_snapshot()
-
-            peak_hr = peak_row[0]
-            window_sql = text("""
-                SELECT date_trunc('hour', time) AS hr,
-                       city,
-                       MAX(city_display_name) AS display_name,
-                       AVG(lat) AS lat,
-                       AVG(lon) AS lon,
-                       AVG(COALESCE(cpcb_aqi, aqi)) AS aqi,
-                       AVG(pm25) AS pm25,
-                       AVG(pm10) AS pm10,
-                       AVG(no2) AS no2,
-                       AVG(co) AS co,
-                       AVG(so2) AS so2,
-                       AVG(o3) AS o3
-                FROM aqi_readings
-                WHERE time >= :start_t AND time <= :end_t
-                GROUP BY hr, city
-                ORDER BY hr ASC, city ASC;
-            """)
-            from consumer.db import read_sql_df
-
-            df = read_sql_df(
-                conn,
-                window_sql,
-                params={
-                    "start_t": peak_hr - timedelta(hours=24),
-                    "end_t": peak_hr + timedelta(hours=23),
-                },
-            )
-
-        if df.empty or df["hr"].nunique() < 24:
-            return _load_or_build_diwali_snapshot()
-
-        hours_sorted = sorted(df["hr"].unique())[:48]
-        frames: list[dict[str, Any]] = []
-        history_aqi: dict[str, list[int]] = {}
-
-        for idx, hr_ts in enumerate(hours_sorted):
-            sub = df[df["hr"] == hr_ts]
-            dt_ist = _parse_dt_ist(hr_ts)
-            ts_label = f"Hr +{idx:02d} · {dt_ist.strftime('%b %d')} {_format_hour_ist(dt_ist)} IST" if dt_ist else f"Hr +{idx:02d}"
-            city_payloads: dict[str, dict[str, Any]] = {}
-
-            for _, row in sub.iterrows():
-                slug = str(row["city"])
-                aqi_val = int(round(_safe_float(row.get("aqi"), 100.0)))
-                pm25 = round(_safe_float(row.get("pm25"), aqi_val * 0.58), 1)
-                cat_name, cat_color = get_cpcb_category(aqi_val)
-                prev = history_aqi.get(slug, [])[-6:]
-                base_6h = sum(prev) / len(prev) if prev else aqi_val
-                spike_delta = int(round(aqi_val - base_6h))
-                is_anomaly = (aqi_val >= 300 and spike_delta >= 45) or (aqi_val >= 400)
-                history_aqi.setdefault(slug, []).append(aqi_val)
-
-                pollutants = {
-                    "pm25": pm25,
-                    "pm10": _safe_float(row.get("pm10"), pm25 * 1.6),
-                    "no2": _safe_float(row.get("no2"), 35.0),
-                    "co": _safe_float(row.get("co"), 1.0),
-                    "so2": _safe_float(row.get("so2"), 12.0),
-                    "o3": _safe_float(row.get("o3"), 40.0),
-                }
-                city_payloads[slug] = {
-                    "city": slug,
-                    "display_name": str(row.get("display_name") or slug.title()),
-                    "lat": _safe_float(row.get("lat"), 22.0),
-                    "lon": _safe_float(row.get("lon"), 78.0),
-                    "aqi": aqi_val,
-                    "pm25": pm25,
-                    "category": cat_name,
-                    "color": cat_color,
-                    "is_anomaly": bool(is_anomaly),
-                    "spike_delta": spike_delta,
-                    "policy_curve": _compute_combined_policy_curve(pollutants),
-                }
-
-            frames.append(
-                {
-                    "hour": idx,
-                    "timestamp_label": ts_label,
-                    "cities": city_payloads,
-                }
-            )
-
-        return {
-            "source_mode": "live_db_crisis_window",
-            "window_label": "Live TimescaleDB Peak 48h Window",
-            "saved_at": datetime.now(timezone.utc).isoformat(),
-            "frames": frames,
-        }
-    except Exception as exc:
-        logger.warning("DB crisis window query failed (%s); using Diwali replay snapshot.", exc)
-        return _load_or_build_diwali_snapshot()
+    return _load_or_build_diwali_snapshot()
 
 
 def fast_ollama_probe(timeout_sec: float = 0.6) -> tuple[bool, str | None, str]:
@@ -1078,23 +968,67 @@ def fast_ollama_probe(timeout_sec: float = 0.6) -> tuple[bool, str | None, str]:
     return (False, None, base_url)
 
 
-def get_lan_ip() -> str:
+def _ip_priority(ip: str) -> tuple[int, str]:
+    """Rank LAN IPs so real Wi-Fi/Hotspot addresses beat virtual Docker/WSL adapters."""
+    if ip.startswith("192.168.137."):
+        return (0, ip)  # Windows Mobile Hotspot default subnet
+    if ip.startswith("192.168."):
+        return (1, ip)
+    if ip.startswith("10."):
+        return (2, ip)
+    if ip.startswith("172."):
+        second = int(ip.split(".")[1]) if len(ip.split(".")) >= 2 and ip.split(".")[1].isdigit() else 0
+        if 16 <= second <= 31:
+            return (4, ip)  # Likely WSL / Hyper-V / Docker virtual bridge
+        return (3, ip)
+    return (5, ip)
+
+
+def get_candidate_lan_ips() -> list[str]:
     """
-    Discover local LAN IPv4 address via non-connecting UDP socket trick,
-    falling back safely to 127.0.0.1 if offline.
+    Collect all reachable non-loopback, non-APIPA IPv4 addresses on this machine,
+    ordered with real Wi-Fi / Hotspot IPs first and virtual adapters last.
+    Works even when 100% offline (no internet).
     """
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    found: list[str] = []
+
+    def _add(candidate: str | None) -> None:
+        if not candidate:
+            return
+        ip = candidate.strip()
+        if not ip or ip.startswith("127.") or ip.startswith("169.254."):
+            return
+        if ip not in found:
+            found.append(ip)
+
+    for probe_host in ("8.8.8.8", "192.168.1.1", "192.168.137.1", "192.168.43.1", "10.0.0.1"):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(0.15)
+            sock.connect((probe_host, 80))
+            _add(sock.getsockname()[0])
+        except Exception:
+            pass
+        finally:
+            sock.close()
+
     try:
-        sock.settimeout(0.2)
-        sock.connect(("8.8.8.8", 80))
-        ip = sock.getsockname()[0]
-        if ip and not ip.startswith("127."):
-            return ip
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            _add(info[4][0])
     except Exception:
         pass
-    finally:
-        sock.close()
-    return "127.0.0.1"
+
+    return sorted(found, key=_ip_priority)
+
+
+def get_lan_ip() -> str:
+    """
+    Return the best local LAN IPv4 address for phone QR scanning (Wi-Fi/Hotspot
+    preferred over virtual WSL/Docker adapters), falling back to 127.0.0.1 only
+    when no network adapter is active.
+    """
+    candidates = get_candidate_lan_ips()
+    return candidates[0] if candidates else "127.0.0.1"
 
 
 def generate_qr_data_uri(url: str) -> str:

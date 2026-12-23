@@ -31,6 +31,7 @@ from dashboard.experience_lab_data import (  # noqa: E402
     build_synced_current_frame,
     generate_news_bulletin_script,
     generate_qr_data_uri,
+    get_candidate_lan_ips,
     get_crisis_replay_frames,
     get_lan_ip,
     get_or_create_mobile_session_token,
@@ -2971,8 +2972,8 @@ def main() -> None:
         with col_qr:
             session_token = get_or_create_mobile_session_token()
             server_live = _ensure_mobile_server_running(8000)
-            lan_ip = get_lan_ip()
-            default_mobile_url = f"http://{lan_ip}:8000/?token={session_token}"
+            candidate_ips = get_candidate_lan_ips()
+            lan_ip = candidate_ips[0] if candidate_ips else get_lan_ip()
 
             hdr_l, hdr_r = st.columns([1.3, 0.7])
             with hdr_l:
@@ -2998,14 +2999,26 @@ def main() -> None:
                 else:
                     st.button("🔄 Refresh Ping", key="btn_ping_refresh", use_container_width=True)
 
-            with st.expander("🌐 External Network / Cloudflared URL (Optional)", expanded=False):
+            with st.expander("🌐 Network Adapter / Cloudflared URL (Optional)", expanded=False):
+                selected_lan_ip = st.selectbox(
+                    "Detected LAN / Hotspot IPv4 Address",
+                    options=candidate_ips or [lan_ip],
+                    index=0,
+                    key="mobile_lan_ip_select",
+                    help="Pick your Wi-Fi or Windows Mobile Hotspot IP (192.168.x.x) if multiple adapters are active.",
+                )
                 custom_tunnel_url = st.text_input(
-                    "Paste HTTPS tunnel URL (leave blank for local LAN QR)",
+                    "Or paste HTTPS tunnel URL (leave blank for local LAN QR)",
                     value="",
                     placeholder="https://your-tunnel.trycloudflare.com",
                     key="mobile_tunnel_url",
                 ).strip()
+                st.caption(
+                    "If college/home Wi-Fi has AP Isolation enabled, turn on Windows Mobile Hotspot "
+                    "(or Phone Hotspot) and connect both devices — zero firewall/router blocks."
+                )
 
+            default_mobile_url = f"http://{selected_lan_ip}:8000/?token={session_token}"
             base_custom = custom_tunnel_url.rstrip("/")
             qr_target_url = f"{base_custom}/?token={session_token}" if base_custom else default_mobile_url
             preview_url = f"http://127.0.0.1:8000/?token={session_token}"
