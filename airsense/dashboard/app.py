@@ -857,11 +857,19 @@ def main():
     # VIEW 2: INDIA AIR QUALITY MAP
     # ═══════════════════════════════════════════════════════════════════════════
     elif selected_view == "🗺️ India Air Quality Map":
-        st.subheader("🗺️ Geographic Air Quality Index Across India")
+        st.markdown("<h4 style='margin-top:0; margin-bottom:2px;'>🗺️ India Air Quality Map — North vs. West vs. South at a Glance</h4>", unsafe_allow_html=True)
         st.markdown(
-            "Live air quality across monitored Indian cities. "
-            "Bigger, darker circles mean worse air — click any circle for city details."
+            "<p style='color:#94A3B8; font-size:13px; margin-top:0; margin-bottom:10px;'>"
+            "Numbers alone hide geography. Bigger, redder circles mark heavier pollution—click any city to inspect live air straight from our database."
+            "</p>",
+            unsafe_allow_html=True,
         )
+        with st.expander("💡 Why This Map Matters & How It Works (Quick Guide)", expanded=False):
+            st.markdown("""
+- **How to Read the Circles:** Both **size** and **colour** follow India's official CPCB scale—Green (`0–100`) is safe/satisfactory, Orange (`101–200`) is moderate, and Red/Maroon (`201+`) signals poor to severe air.
+- **Why North India Looks Worse:** Landlocked northern cities like Delhi trap winter smog, while southern/coastal cities like Bengaluru disperse pollution faster—this map makes that regional contrast obvious in 2 seconds.
+- **100% Free Open-Source GIS:** Powered by Python **Folium + OpenStreetMap** reading live GPS coordinates from TimescaleDB—requiring zero paid Google Maps API keys, and dynamically scaling to any new city added to config.
+            """)
 
         map_obj = create_india_air_map(df_latest)
         try:
@@ -881,6 +889,34 @@ def main():
             <span><span style="color:#7F1D1D; font-size:14px;">●</span> <b>Severe</b> (401–500)</span>
         </div>
         """, unsafe_allow_html=True)
+
+        st.markdown("<h5 style='margin-top:16px; margin-bottom:8px;'>⚡ How This Map Goes Beyond Regular AQI Maps</h5>", unsafe_allow_html=True)
+        map_cmp_cols = st.columns(3)
+        map_cmp_cards = [
+            (
+                "1. True Indian CPCB Scaling",
+                "Global maps like IQAir default to US AQI scales; AirSense scales every circle colour and size directly to India's official CPCB thresholds.",
+                "#38BDF8",
+            ),
+            (
+                "2. Zero Paid Map APIs",
+                "Built on open-source Folium + Leaflet + OpenStreetMap instead of paid Google Maps billing, keeping total running cost at ₹0.",
+                "#10B981",
+            ),
+            (
+                "3. Paired With Offline 3D War-Room",
+                "Use this 2D GIS map for exact street-level zoom, or switch to Experience Lab for our 100% offline 3D India Hologram & Diwali Replay.",
+                "#F59E0B",
+            ),
+        ]
+        for col, (m_title, m_body, m_accent) in zip(map_cmp_cols, map_cmp_cards):
+            with col:
+                st.markdown(f"""
+                <div style="background:#141F35; border:1px solid #253554; border-top:3px solid {m_accent}; border-radius:10px; padding:12px 14px; min-height:112px;">
+                    <div style="font-size:13px; font-weight:700; color:#F8FAFC; margin-bottom:6px;">{m_title}</div>
+                    <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">{m_body}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
     # ═══════════════════════════════════════════════════════════════════════════
     # VIEW 3: BUSINESS INTELLIGENCE & ANALYTICS
