@@ -471,7 +471,20 @@ def main():
     # VIEW 1: LIVE TELEMETRY
     # ═══════════════════════════════════════════════════════════════════════════
     if selected_view == "🏠 Live Telemetry":
-        st.markdown("<h4 style='margin-top:0; margin-bottom:8px;'>🏙️ Monitored Urban Hubs — Current Status</h4>", unsafe_allow_html=True)
+        st.markdown("<h4 style='margin-top:0; margin-bottom:2px;'>🏙️ Live City Air Right Now</h4>", unsafe_allow_html=True)
+        st.markdown(
+            "<p style='color:#94A3B8; font-size:13px; margin-top:0; margin-bottom:10px;'>"
+            "Most apps only tell you the air is bad. This page shows where the number came from, how wind is trapping smog, and how much AQI drops if a city cuts traffic or dust today."
+            "</p>",
+            unsafe_allow_html=True,
+        )
+        with st.expander("💡 Why This Page Matters & How Every Number Works (Quick Guide)", expanded=False):
+            st.markdown("""
+- **Why Different Source Names Appear:** We pull from two APIs—**WAQI** delivers readings from physical government street sensors (like CPCB/DPCC). If a street sensor stops updating for over 2 hours, **Open-Meteo** automatically steps in using Europe's **CAMS (~45 km weather grid)**, and every card labels its real source honestly.
+- **24-Hour Legal Score vs. 1-Hour Live Gauge:** India's official CPCB standard averages the past 24 hours so short traffic jams don't skew city policy. The big 1-hour gauge shows what you are breathing *right now*.
+- **Why Wind Speed Is Shown:** Wind clears pollution—higher wind blows smog away, while calm wind traps pollution over the city.
+- **How the City Action Simulator Works:** Dragging **Traffic & Industry** reduces fine smoke and exhaust (`PM2.5, NO2, CO, SO2`); dragging **Dust & Construction** reduces coarse dust (`PM10`). AirSense recalculates the official Indian CPCB formula live in memory without altering stored database records.
+            """)
         
         city_names = df_latest["city_display_name"].tolist()
         city_slugs = df_latest["city"].tolist()
@@ -600,7 +613,7 @@ def main():
             <div class="wind-flow-box">
                 <div>
                     <div style="font-size:10.5px; font-weight:700; color:#38BDF8; display:flex; align-items:center; gap:6px;">
-                        <span class="radar-beacon"></span> Live Atmospheric Dispersion Vector
+                        <span class="radar-beacon"></span> Wind & Smog Clearing Speed
                     </div>
                     <div style="font-size:9px; color:#94A3B8;">{weather_label} · Active ({disp_velocity} km/h)</div>
                 </div>
@@ -784,7 +797,7 @@ def main():
                 bar_fig = render_pollutants_bar(city_data)
                 st.plotly_chart(bar_fig, use_container_width=True, config={"displayModeBar": False})
             with exp_c2:
-                st.markdown("<h6 style='margin-bottom:2px;'>📍 Telemetry Provenance & Quality Audit</h6>", unsafe_allow_html=True)
+                st.markdown("<h6 style='margin-bottom:2px;'>📍 Where Did This Data Come From? (Source & Quality Check)</h6>", unsafe_allow_html=True)
                 st.markdown(f"""
                 <div style="background:#0F172A; border:1px solid #334155; border-radius:8px; padding:12px; font-size:12px; color:#F8FAFC; line-height:1.6;">
                     <div><b>Provenance:</b> {prov_info['badge']}</div>
@@ -811,6 +824,34 @@ def main():
                 )
             else:
                 st.info("No historical records logged yet.")
+
+        st.markdown("<h5 style='margin-top:14px; margin-bottom:8px;'>⚡ How This Page Goes Beyond Regular AQI Apps</h5>", unsafe_allow_html=True)
+        cmp_cols = st.columns(3)
+        cmp_cards = [
+            (
+                "1. Live \"What-If\" Policy Simulator",
+                "CPCB, SAFAR, Google, and IQAir only report pollution—none let you test traffic or dust cuts live on official Indian CPCB math.",
+                "#38BDF8",
+            ),
+            (
+                "2. 100% Honest Data Source",
+                "Most consumer apps quietly mix satellite estimates with street sensors. AirSense prints the exact physical station or ~45 km backup grid on every city card.",
+                "#10B981",
+            ),
+            (
+                "3. Legal 24h + Live 1h Side-by-Side",
+                "Pairs India's official 24-hour CPCB rolling standard with the right-now 1-hour reading so citizens never get confused by conflicting numbers.",
+                "#F59E0B",
+            ),
+        ]
+        for col, (c_title, c_body, c_accent) in zip(cmp_cols, cmp_cards):
+            with col:
+                st.markdown(f"""
+                <div style="background:#141F35; border:1px solid #253554; border-top:3px solid {c_accent}; border-radius:10px; padding:12px 14px; min-height:112px;">
+                    <div style="font-size:13px; font-weight:700; color:#F8FAFC; margin-bottom:6px;">{c_title}</div>
+                    <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">{c_body}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
     # ═══════════════════════════════════════════════════════════════════════════
     # VIEW 2: INDIA AIR QUALITY MAP
@@ -911,7 +952,7 @@ def main():
         matrix = render_city_ranking_matrix(df_latest, all_history)
         if not matrix.empty:
             st.dataframe(matrix, use_container_width=True, hide_index=True)
-            st.caption("Current AQI reflects the latest hourly reading; Avg PM2.5 reflects the 24-hour average.")
+            st.caption("Current AQI reflects the latest hourly reading; Peak Daily AQI, Avg PM2.5, and WHO Exceedance Hours reflect the 14-day historical window.")
         else:
             st.info("Insufficient data for ranking matrix.")
 
