@@ -36,6 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import math
+import time
 import numpy as np
 import streamlit as st
 import pandas as pd
@@ -57,6 +58,7 @@ from dashboard.data_access import (
     is_replay_mode_active,
     get_city_rolling_cpcb_aqi,
     get_provenance_badge,
+    refresh_live_telemetry,
 )
 from dashboard.components.gauges import (
     get_aqi_category,
@@ -385,6 +387,7 @@ def main():
         
         # Auto-refresh setup
         auto_refresh = st.checkbox("Auto-refresh data", value=True)
+        refresh_interval = 60
         if auto_refresh:
             refresh_interval = st.selectbox(
                 "Refresh rate",
@@ -394,14 +397,38 @@ def main():
             )
             if selected_view != "🤖 AI Health Advisor" and st_autorefresh is not None:
                 st_autorefresh(interval=refresh_interval * 1000, key="airsense_autorefresh")
-                st.caption(f"⏱️ Dashboard refreshes automatically every {refresh_interval}s")
+                st.caption(f"⏱️ Auto-syncing UI every {refresh_interval}s (auto-pulls live APIs if data >15m old)")
             elif selected_view == "🤖 AI Health Advisor":
                 st.caption("⏸️ Auto-refresh paused on AI Advisor tab to ensure smooth conversation.")
 
-        if st.button("🔄 Refresh Dashboard", use_container_width=True, help="Instantly reload latest telemetry from TimescaleDB"):
+        if st.button(
+            "🔄 Refresh Dashboard",
+            use_container_width=True,
+            help="Fetch fresh live readings from WAQI & Open-Meteo now and reload dashboard",
+        ):
+            with st.spinner("Fetching fresh live readings from WAQI & Open-Meteo..."):
+                res = refresh_live_telemetry(engine, timeout_s=8)
             st.cache_data.clear()
+            st.session_state["_last_auto_fetch_ts"] = time.monotonic()
+            if res.get("fetched", 0) > 0:
+                st.session_state["refresh_notice"] = (
+                    f"✅ Live telemetry refreshed ({res['fetched']}/6 cities checked; "
+                    f"{res.get('stored', 0)} new, {res.get('updated', 0)} verified)."
+                )
+            else:
+                st.session_state["refresh_notice"] = (
+                    "⚠️ Live APIs unreachable right now — reloaded latest TimescaleDB snapshot."
+                )
             st.rerun()
-        st.caption("💡 Background pipeline runs continuously via Kafka & batch scripts.")
+
+        if "refresh_notice" in st.session_state:
+            _notice = st.session_state.pop("refresh_notice")
+            st.caption(_notice)
+            try:
+                st.toast(_notice)
+            except Exception:
+                pass
+        st.caption("💡 Background pipeline runs via Kafka & hybrid ingestion daemon.")
 
         st.markdown("---")
         
@@ -454,8 +481,33 @@ def main():
     # ── Fetch Live Data ────────────────────────────────────────────────────────
     df_latest = get_latest_readings_all_cities(engine)
 
+    # Smart Auto-Refresh: if Auto-refresh is active and DB telemetry is stale (>15m since fetch or >1h observation age),
+    # pull fresh live readings automatically (rate-limited cleanly by cooldown in session_state).
+    if auto_refresh and selected_view != "🤖 AI Health Advisor":
+        _latest_fetch = stats.get("latest_fetch")
+        if _latest_fetch is not None and getattr(_latest_fetch, "tzinfo", None) is None:
+            _latest_fetch = _latest_fetch.replace(tzinfo=timezone.utc)
+        _fetch_age_s = (
+            (datetime.now(timezone.utc) - _latest_fetch).total_seconds()
+            if _latest_fetch is not None else float("inf")
+        )
+        _max_obs_age_h = (
+            float(df_latest["data_age_hours"].max())
+            if (not df_latest.empty and "data_age_hours" in df_latest.columns) else float("inf")
+        )
+        _cooldown_s = max(float(refresh_interval), 180.0)
+        _last_try = float(st.session_state.get("_last_auto_fetch_ts", 0.0))
+        if (_fetch_age_s > 900.0 or _max_obs_age_h > 1.05 or df_latest.empty) and (
+            time.monotonic() - _last_try >= _cooldown_s
+        ):
+            st.session_state["_last_auto_fetch_ts"] = time.monotonic()
+            _auto_res = refresh_live_telemetry(engine, timeout_s=6)
+            if _auto_res.get("fetched", 0) > 0:
+                st.cache_data.clear()
+                st.rerun()
+
     if df_latest.empty:
-        st.warning("No data found in TimescaleDB. Please run `python ingestion/fetch_aqi.py` to ingest live records.")
+        st.warning("No data found in TimescaleDB. Click **🔄 Refresh Dashboard** in the sidebar to ingest live records.")
         return
 
     # ── Phase 8: Replay Mode Detection Banner ───────────────────────────────────

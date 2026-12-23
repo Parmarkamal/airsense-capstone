@@ -219,13 +219,42 @@ def render_ai_advisor_view(df_latest: pd.DataFrame | None = None) -> None:
                                 st.markdown(f"- `{s}`")
     else:
         st.info(
-            "👆 Click one of the **Persona Pills** or **Quick Questions** above, "
-            "or type your question below. The AI answers using verified WHO and CPCB standards."
+            "👇 Type any health or AQI question in the box right below and press **Enter** (or click **Ask AI**), "
+            "or click one of the **Persona Pills** / **Quick Questions** above."
         )
 
-    # ── Chat Input at bottom ──────────────────────────────────────────────────
-    user_chat_input = st.chat_input("Ask an air quality or health question (e.g. Is it safe for an asthma patient to jog in Ahmedabad today?)...")
-    if user_chat_input and user_chat_input.strip():
+    # ── Inline Chat Input Form (Always Visible Directly Under Conversation) ───
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stForm"] {
+            background: rgba(20, 31, 53, 0.85) !important;
+            border: 1px solid rgba(56, 189, 248, 0.45) !important;
+            border-radius: 12px !important;
+            padding: 12px 14px 10px 14px !important;
+            margin-top: 8px !important;
+            margin-bottom: 12px !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.form(key="advisor_chat_form", clear_on_submit=True):
+        q_col, btn_col = st.columns([5, 1])
+        with q_col:
+            user_chat_input = st.text_input(
+                "Ask a health or air quality question:",
+                placeholder="Type your question here (e.g. Is it safe for an asthma patient to jog in Ahmedabad today?)",
+                label_visibility="collapsed",
+                key="advisor_text_input",
+            )
+        with btn_col:
+            ask_submitted = st.form_submit_button(
+                "Ask AI 🚀",
+                type="primary",
+                use_container_width=True,
+            )
+    if ask_submitted and user_chat_input and user_chat_input.strip():
         active_query = user_chat_input.strip()
 
     # ── Execute Query (Instant Handler for Quick Buttons, Pills & Chat Input) ──

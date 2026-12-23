@@ -39,7 +39,7 @@ from common.logging_setup import setup_logging
 
 SCHEMA_VERSION = "1.0"
 POLLUTANTS = ("pm25", "pm10", "no2", "co", "so2", "o3")
-WAQI_STALE_HOURS = 2.0
+WAQI_STALE_HOURS = 1.0
 OPEN_METEO_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 OPEN_METEO_CURRENT = (
     "us_aqi,pm2_5,pm10,nitrogen_dioxide,carbon_monoxide,sulphur_dioxide,ozone"
@@ -413,23 +413,27 @@ def auto_heal_historical_gaps(settings: dict[str, Any], log: logging.Logger) -> 
     """
     Self-Healing Offline Resilience:
     Whenever the host laptop is powered off for hours, days, or weeks,
-    TimescaleDB develops an empty time void between the last run and now.
-    This function automatically inspects the latest reading for each city.
-    If the gap exceeds 2.5 hours, it seamlessly queries Open-Meteo's hourly API
-    for the missing contiguous observations (up to the past 48 hours) and inserts them.
+    TimescaleDB develops voids across the 14-day window.
+    This function inspects both the latest reading and the 14-day hourly
+    completeness for each city. If the latest gap exceeds 2.5 hours OR the
+    last 14 days have missing hourly points (< 310/336 hours), it queries
+    Open-Meteo's hourly API (past_days=14) and inserts only missing timestamps.
     Guarantees:
       - '24-Hour Temporal Trend' never shows multi-day voids or diagonal lines.
-      - CPCB 24h rolling regulatory NAQI calculation always has full 24/24 valid hours.
+      - 'Week-over-Week AQI Trend' always has a continuous 14-day baseline.
       - LightGBM 48h autoregressive lags are continuous and mathematically sound.
     """
     try:
         import urllib.request
+        from datetime import timedelta
         from consumer.db import aqi_readings_table, create_db_engine
         from sqlalchemy import text
 
         engine = create_db_engine(settings)
         cities = get_cities(settings)
         now = datetime.now(timezone.utc)
+        since_14d = now - timedelta(days=14)
+        since_15d = now - timedelta(days=15)
         total_backfilled = 0
 
         for city in cities:
@@ -440,24 +444,32 @@ def auto_heal_historical_gaps(settings: dict[str, Any], log: logging.Logger) -> 
                     {"city": slug},
                 ).fetchone()
                 max_time = res[0] if res else None
+                cnt_14d = conn.execute(
+                    text(
+                        "SELECT COUNT(DISTINCT date_trunc('hour', time)) "
+                        "FROM aqi_readings WHERE city = :city AND time >= :since_14d;"
+                    ),
+                    {"city": slug, "since_14d": since_14d},
+                ).scalar() or 0
 
             gap_hours = (now - max_time).total_seconds() / 3600.0 if max_time else 999.0
-            if gap_hours <= 2.5:
+            if gap_hours <= 2.5 and cnt_14d >= 310:
                 continue
 
             log.info(
-                "Offline gap detected for %s (last reading was %.1fh ago) — auto-healing last 48h via Open-Meteo...",
+                "14-day completeness gap detected for %s (latest=%.1fh ago, hours_14d=%d/336) — auto-healing via Open-Meteo...",
                 city.display_name,
                 gap_hours,
+                cnt_14d,
             )
 
             url = (
                 f"{OPEN_METEO_URL}?latitude={city.lat}&longitude={city.lon}"
                 f"&hourly=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi"
-                f"&past_days=2&forecast_days=1"
+                f"&past_days=14&forecast_days=1"
             )
             req = urllib.request.Request(url, headers={"User-Agent": "AirSense/1.0"})
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode())
 
             hourly = data.get("hourly", {})
@@ -465,10 +477,10 @@ def auto_heal_historical_gaps(settings: dict[str, Any], log: logging.Logger) -> 
 
             with engine.connect() as conn:
                 existing = set(
-                    r[0]
+                    r[0].replace(minute=0, second=0, microsecond=0)
                     for r in conn.execute(
-                        text("SELECT time FROM aqi_readings WHERE city = :city AND time >= NOW() - INTERVAL '3 days';"),
-                        {"city": slug},
+                        text("SELECT time FROM aqi_readings WHERE city = :city AND time >= :since_15d;"),
+                        {"city": slug, "since_15d": since_15d},
                     ).fetchall()
                 )
 

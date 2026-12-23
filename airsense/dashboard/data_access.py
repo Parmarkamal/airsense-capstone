@@ -291,13 +291,13 @@ def get_city_rolling_cpcb_aqi(_engine: Engine, city_slug: str) -> dict[str, Any]
 def get_city_history(_engine: Engine, city_slug: str, limit: int = 48) -> pd.DataFrame:
     """
     Fetch recent chronological readings for a specific city.
-    Restricts results strictly to the contiguous recent period (last 28 hours
-    relative to the latest reading) so old historical clusters from weeks ago
-    are never joined across multi-day voids.
+    Uses a 28-hour contiguous window for short-term telemetry/forecast calls
+    (limit <= 48) and honors larger limits (e.g., limit=336 for 14-day WoW BI).
     Deduplicates identical hourly timestamps via DISTINCT ON (r.time).
     Populates 'aqi' with official CPCB NAQI (COALESCE(cpcb_aqi, aqi)) for 100%
     metric consistency across cards, gauges, charts, and forecasts.
     """
+    window_hours = 28 if limit <= 48 else int(limit)
     query = text("""
         WITH latest AS (
             SELECT MAX(time) AS max_time
@@ -320,14 +320,14 @@ def get_city_history(_engine: Engine, city_slug: str, limit: int = 48) -> pd.Dat
             FROM aqi_readings r, latest
             WHERE r.city = :city_slug
               AND latest.max_time IS NOT NULL
-              AND r.time >= latest.max_time - INTERVAL '28 hours'
+              AND r.time >= latest.max_time - make_interval(hours => :window_hours)
             ORDER BY r.time ASC, r.fetched_at DESC
         )
         SELECT * FROM deduped ORDER BY time ASC;
     """)
     try:
         with _engine.connect() as conn:
-            df = read_sql_df(conn, query, params={"city_slug": city_slug})
+            df = read_sql_df(conn, query, params={"city_slug": city_slug, "window_hours": window_hours})
         if not df.empty:
             df = df.sort_values(by="time", ascending=True).reset_index(drop=True)
         return df
@@ -418,3 +418,132 @@ def is_replay_mode_active(df_latest: pd.DataFrame) -> bool:
     if df_latest.empty or "data_source" not in df_latest.columns:
         return False
     return bool((df_latest["data_source"] == "Replay-Backup").any())
+
+
+def refresh_live_telemetry(_engine: Engine, timeout_s: int = 8) -> dict[str, Any]:
+    """
+    Synchronously fetch fresh live AQI readings across all configured cities
+    (WAQI primary with automatic Open-Meteo fallback when WAQI is unavailable
+    or stale >1h) and upsert them directly into TimescaleDB so the dashboard
+    reflects fresh telemetry immediately on Refresh / Auto-Refresh.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import json
+    from pathlib import Path
+    import requests
+    from common.config import get_cities, load_settings
+    from consumer.db import aqi_readings_table, ensure_tables_exist, insert_reading
+    from consumer.validate import AQIReading
+    from ingestion.fetch_aqi import auto_heal_historical_gaps, fetch_city_reading
+
+    settings = load_settings()
+    ensure_tables_exist(_engine)
+
+    # Auto-heal multi-hour/multi-day gaps if TimescaleDB fell behind while stopped
+    try:
+        auto_heal_historical_gaps(settings, logger)
+    except Exception as exc:
+        logger.warning("Auto-heal check during live refresh skipped: %s", exc)
+
+    waqi_cfg = settings.get("waqi", {})
+    token = str(waqi_cfg.get("token") or "")
+    base_url = str(waqi_cfg.get("base_url") or "https://api.waqi.info/feed")
+    cities = get_cities(settings)
+
+    def _fetch_one(city_cfg: Any) -> dict[str, Any]:
+        with requests.Session() as sess:
+            sess.headers.update({"User-Agent": "AirSense/1.0 (dashboard refresh)"})
+            return fetch_city_reading(
+                city=city_cfg,
+                token=token,
+                base_url=base_url,
+                timeout=timeout_s,
+                session=sess,
+            )
+
+    readings: list[dict[str, Any]] = []
+    errors = 0
+    with ThreadPoolExecutor(max_workers=max(1, len(cities))) as pool:
+        futures = {pool.submit(_fetch_one, c): c for c in cities}
+        for fut in as_completed(futures):
+            c = futures[fut]
+            try:
+                readings.append(fut.result())
+            except Exception as exc:
+                errors += 1
+                logger.warning("Live refresh failed for %s: %s", c.slug, exc)
+
+    stored = 0
+    updated = 0
+    now_utc = datetime.now(timezone.utc)
+    for raw in readings:
+        try:
+            validated = AQIReading.model_validate(raw)
+            row = validated.to_db_dict()
+            with _engine.begin() as conn:
+                exists = conn.execute(
+                    text(
+                        "SELECT 1 FROM aqi_readings "
+                        "WHERE city = :city AND time = :time LIMIT 1;"
+                    ),
+                    {"city": row["city"], "time": row["time"]},
+                ).fetchone()
+                if exists:
+                    conn.execute(
+                        aqi_readings_table.update()
+                        .where(
+                            (aqi_readings_table.c.city == row["city"])
+                            & (aqi_readings_table.c.time == row["time"])
+                        )
+                        .values(
+                            fetched_at=now_utc,
+                            aqi=row["aqi"],
+                            cpcb_aqi=row["cpcb_aqi"],
+                            pm25=row["pm25"],
+                            pm10=row["pm10"],
+                            no2=row["no2"],
+                            co=row["co"],
+                            so2=row["so2"],
+                            o3=row["o3"],
+                            prominent_pollutant=row["prominent_pollutant"],
+                            observation_age_hours=row["observation_age_hours"],
+                        )
+                    )
+                    updated += 1
+                else:
+                    insert_reading(_engine, row)
+                    stored += 1
+        except Exception as exc:
+            errors += 1
+            logger.warning("Could not store refreshed row for %s: %s", raw.get("city"), exc)
+
+    # Update heartbeat when live rows succeeded
+    if readings and (stored + updated) > 0:
+        try:
+            hb_path = Path(settings["project_root"]) / "logs" / "heartbeat.json"
+            hb_path.parent.mkdir(parents=True, exist_ok=True)
+            prev: dict[str, Any] = {}
+            if hb_path.exists():
+                try:
+                    prev = json.loads(hb_path.read_text(encoding="utf-8"))
+                except Exception:
+                    prev = {}
+            prev.update({
+                "service": prev.get("service", "airsense.dashboard_refresh"),
+                "status": "ok",
+                "timestamp_utc": now_utc.isoformat(),
+                "last_success": now_utc.isoformat(),
+                "batch_size": stored + updated,
+                "detail": f"live refresh ok (new={stored}, verified={updated})",
+            })
+            hb_path.write_text(json.dumps(prev, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    return {
+        "fetched": len(readings),
+        "stored": stored,
+        "updated": updated,
+        "errors": errors,
+        "offline": len(readings) == 0,
+    }

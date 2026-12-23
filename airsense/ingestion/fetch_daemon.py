@@ -30,7 +30,7 @@ from common.config import load_settings
 from common.logging_setup import setup_logging
 from ingestion.fetch_aqi import run_fetch
 
-DEFAULT_INTERVAL_SECONDS = 3600
+DEFAULT_INTERVAL_SECONDS = 900
 MAX_BACKOFF_SECONDS = 900
 HEARTBEAT_REL_PATH = Path("logs") / "heartbeat.json"
 
